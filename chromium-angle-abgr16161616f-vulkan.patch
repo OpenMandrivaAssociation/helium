@@ -1,0 +1,37 @@
+# Wayland HDR advertises DRM_FORMAT_ABGR16161616F (AB4H). Ozone maps
+# kRGBA_F16 to that fourcc, and ANGLE's GL path already accepts it as
+# GL_RGBA16F. The Vulkan dma-buf table did not, so DrmFourCCFormatToVkFormats
+# returned an empty list and DmaBufImageSiblingVkLinux::initImpl failed with
+# VK_ERROR_FEATURE_NOT_PRESENT. RADV exposes VK_FORMAT_R16G16B16A16_SFLOAT
+# with the same DRM modifiers GBM selects. Map the fourcc both ways.
+
+diff -urN a/third_party/angle/src/common/linux/dma_buf_utils.cpp b/third_party/angle/src/common/linux/dma_buf_utils.cpp
+--- a/third_party/angle/src/common/linux/dma_buf_utils.cpp
++++ b/third_party/angle/src/common/linux/dma_buf_utils.cpp
+@@ -79,6 +79,8 @@
+             return DRM_FORMAT_XBGR8888;
+         case GL_RGB10_A2:
+             return DRM_FORMAT_ABGR2101010;
++        case GL_RGBA16F_EXT:
++            return DRM_FORMAT_ABGR16161616F;
+         default:
+             WARN() << "Unknown internalFormat: " << internalFormat << ". Treating as 0";
+             return 0;
+@@ -116,6 +118,8 @@
+             return {DRM_FORMAT_ABGR2101010};
+         case VK_FORMAT_B5G6R5_UNORM_PACK16:
+             return {DRM_FORMAT_RGB565};
++        case VK_FORMAT_R16G16B16A16_SFLOAT:
++            return {DRM_FORMAT_ABGR16161616F};
+         default:
+             return {};
+     }
+@@ -149,6 +153,8 @@
+             return {VK_FORMAT_B5G6R5_UNORM_PACK16};
+         case DRM_FORMAT_NV12:
+             return {VK_FORMAT_G8_B8R8_2PLANE_420_UNORM};
++        case DRM_FORMAT_ABGR16161616F:
++            return {VK_FORMAT_R16G16B16A16_SFLOAT};
+         default:
+             WARN() << "Unknown dma_buf format " << fourccFormat
+                    << " used to initialize an EGL image.";

@@ -93,18 +93,19 @@ Name:		helium
 # CEF subpackages set Version: %{chromium} below. On this rpm, the last
 # Version: tag becomes %{version} in scriptlets, so keep the Helium version
 # in a separate macro and use it everywhere the browser (not CEF) version is meant.
-%global helium_version 0.22.5
+%global helium_version 0.22.6
 Version:	%{helium_version}
 # https://chromiumdash.appspot.com/releases?platform=Linux
 # Tested with helium: `cat chromium_version.txt`
 # https://github.com/imputnet/helium/blob/main/chromium_version.txt
-# Helium 0.22.5 stays on 158.0.8127.88, the Linux stable build
-# that fixes CVE-2026-134401. The Helium revision is 5. It adds
-# clear-data-on-exit, 16:10 default window bounds capped at 960px,
-# a fractional-scale gap fix, and compositor-frame UI animations.
-# uBlock Origin stays 1.77.0. Search engines stay 202609082320
-# and onboarding stays 202610161403.
-%define chromium 158.0.8127.88
+# Helium 0.22.6 moves to 158.0.8127.107, the Linux stable build
+# with the December 2026 batch of 229 security fixes. The Helium
+# revision is 6. It adds container tabs (a flag, plus --container
+# and --temporary-container), send-tab with custom sync backends,
+# its own component server and crlset, a Linux toolbar-overflow
+# fix, and dynamic shortcut layouts. uBlock Origin is 1.77.2.
+# Search engines stay 202609082320 and onboarding stays 202610161403.
+%define chromium 158.0.8127.107
 %if %{with cef}
 # To find the CEF commit matching the Chromium version, look up the
 # right branch at
@@ -119,12 +120,13 @@ Version:	%{helium_version}
 # If we run into this problem, we need to either use custom libxml or build
 # system libxml with TLS disabled.
 # CEF branch 8127 matches this Chromium milestone. The stored
-# cef-8127-087c469.tar.gz is commit
-# 087c469a584bbfef1b9aa25ad8dbd48c4fdfd87a (2026-11-24).
-# CHROMIUM_BUILD_COMPATIBILITY.txt says refs/tags/158.0.8127.89.
-# 158.0.8127.89 only increments VERSION past the Linux stable .88.
-# Do not replace this commit archive with a floating branch URL.
-%define cef 087c469a584bbfef1b9aa25ad8dbd48c4fdfd87a
+# cef-8127-8900448.tar.gz is commit
+# 89004482e7003e635a6178275ac8c294c1512103 (2026-12-02).
+# CHROMIUM_BUILD_COMPATIBILITY.txt says refs/tags/158.0.8127.108.
+# Linux stable is .107. .108 only increments VERSION for Windows
+# and Mac. Do not replace this commit archive with a floating
+# branch URL.
+%define cef 89004482e7003e635a6178275ac8c294c1512103
 %define cefversion 8127
 # make_distrib expects out/Release_GN_<arch>; CEF is built in out/Release-CEF.
 %ifarch %{x86_64}
@@ -157,7 +159,7 @@ Release:	1
 Summary:	A fast, privacy friendly, web browser based on Ungoogled Chromium
 Group:		Networking/WWW
 License:	BSD, LGPL
-# Chromium source. 158.0.8127.88 shipped on the Linux channel, so both
+# Chromium source. 158.0.8127.107 shipped on the Linux channel, so both
 # the official lite tarball and the Gentoo chromium-linux archive
 # exist. The default is the official lite tarball. --without
 # from_google selects the Gentoo archive.
@@ -175,7 +177,7 @@ Source3:	master_preferences
 # https://aur.archlinux.org/cgit/aur.git/tree/chromium-drirc-disable-10bpc-color-configs.conf?h=chromium-vaapi
 Source4:	chromium-drirc-disable-10bpc-color-configs.conf
 %if 0%{?cef:1}
-Source10:	https://github.com/chromiumembedded/cef/archive/%{cef}.tar.gz#/cef-8127-087c469.tar.gz
+Source10:	https://github.com/chromiumembedded/cef/archive/%{cef}.tar.gz#/cef-8127-8900448.tar.gz
 Source11:	https://chromium-fonts.storage.googleapis.com/336e775eec536b2d785cc80eff6ac39051931286#/test_fonts.tar.gz
 # pkg-config template for the system-library view of CEF (OnlyOffice tree stays under %%{_libdir}/cef).
 Source12:	cef.pc.in
@@ -185,10 +187,10 @@ Source1000:	https://github.com/imputnet/helium/archive/refs/tags/%{helium_versio
 # See deps.ini inside the helium tarball (Source1000) and keep in sync
 Source1001:	https://github.com/imputnet/helium-nonfree-assets/releases/download/202609082320/nonfree-search-engines-data-202609082320.tar.gz
 Source1002:	https://github.com/imputnet/helium-onboarding/releases/download/202610161403/helium-onboarding-202610161403.tar.gz
-Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.0/uBlock0_1.77.0.chromium.zip
-# helium-linux 0.22.5.1 is the Linux packaging revision for this Helium
+Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.2/uBlock0_1.77.2.chromium.zip
+# helium-linux 0.22.6.1 is the Linux packaging revision for this Helium
 # release. The trailing .1 is not part of helium_version, so the tag is literal.
-Source1004:	https://github.com/imputnet/helium-linux/archive/refs/tags/0.22.5.1.tar.gz#/helium-linux-0.22.5.1.tar.gz
+Source1004:	https://github.com/imputnet/helium-linux/archive/refs/tags/0.22.6.1.tar.gz#/helium-linux-0.22.6.1.tar.gz
 
 
 # ============================================================================
@@ -378,6 +380,11 @@ Patch1055:	helium-hide-gpu-probe-crash-notification.patch
 # Ozone/Wayland cannot use native Vulkan. Decline it silently and keep
 # --ozone-platform=wayland; X11 still gets Vulkan by default.
 Patch1056:	helium-wayland-ozone-silent-no-vulkan.patch
+# ANGLE's Vulkan dma-buf table has no VkFormat for DRM_FORMAT_ABGR16161616F.
+# KWin HDR offers that fourcc, Ozone picks it for kRGBA_F16, and the GPU
+# process then dies in DmaBufImageSiblingVkLinux. Map it to
+# VK_FORMAT_R16G16B16A16_SFLOAT, which RADV already advertises.
+Patch1066:	chromium-angle-abgr16161616f-vulkan.patch
 # Chromium 152+ CBOR (and 153 Blink font-format) depend on Crubit (bundled
 # rust-toolchain). System rust sets rust_sysroot_absolute and
 # enable_cpp_api_from_rust=false; keep the C++ CBOR path, switch font-format
@@ -460,7 +467,7 @@ Patch2011:	cef-8078-gcm-empty-start.patch
 # initializer, so browser_view.cc hunk 3 fails. Keep the initializer
 # on both sides of the hunk.
 Patch2012:	cef-8127-browser-view-animation-delegate.patch
-# CEF 087c469 already inserts the iconic-window return in Enable(),
+# CEF 8900448 already inserts the iconic-window return in Enable(),
 # after the root HWND is taken and before AddObserver. The old retarget
 # (cef-8127-occlusion-minimized.patch) was for the 8c29be2 snapshot,
 # whose hunk landed in Disable(). The file is Windows-only.
@@ -800,7 +807,7 @@ sed -i \
 # skips that outline except on a system theme whose tab and frame contrast
 # is below 1.3, so keep the upstream behavior.
 tar xf %{S:1004}
-LINUXDIR=$(pwd)/helium-linux-0.22.5.1
+LINUXDIR=$(pwd)/helium-linux-0.22.6.1
 sed -i \
 	-e '/use-default-theme\.patch/d' \
 	-e '/change-chromium-branding\.patch/d' \
@@ -1190,6 +1197,14 @@ enable_perfetto_x64_cpu_opt=true
 # keep it off rather than fighting the new module flags.
 enable_precompiled_headers=false
 is_official_build=true
+# Helium 0.22.6 flags.gn drops chrome_pgo_phase=0, sets use_siso, and
+# sets symbol_level=1 with blink and v8 at 0. There is no PGO profile.
+# Keep full DWARF: aarch64 builds are expected to emit it on Altra.
+chrome_pgo_phase=0
+use_siso=false
+symbol_level=2
+blink_symbol_level=2
+v8_symbol_level=2
 # Errors out because it pretends to be ChromeOS only, but should actually work...
 # FIXME try removing the assert in ui/ozone/platform/drm/BUILD.gn
 #ozone_platform_drm=true
