@@ -93,18 +93,19 @@ Name:		helium
 # CEF subpackages set Version: %{chromium} below. On this rpm, the last
 # Version: tag becomes %{version} in scriptlets, so keep the Helium version
 # in a separate macro and use it everywhere the browser (not CEF) version is meant.
-%global helium_version 0.22.6
+%global helium_version 0.22.7
 Version:	%{helium_version}
 # https://chromiumdash.appspot.com/releases?platform=Linux
 # Tested with helium: `cat chromium_version.txt`
 # https://github.com/imputnet/helium/blob/main/chromium_version.txt
-# Helium 0.22.6 moves to 158.0.8127.107, the Linux stable build
-# with the December 2026 batch of 229 security fixes. The Helium
-# revision is 6. It adds container tabs (a flag, plus --container
-# and --temporary-container), send-tab with custom sync backends,
-# its own component server and crlset, a Linux toolbar-overflow
-# fix, and dynamic shortcut layouts. uBlock Origin is 1.77.2.
-# Search engines stay 202609082320 and onboarding stays 202610161403.
+# Helium 0.22.7 stays on Chromium 158.0.8127.107. The Helium
+# revision is 7. Linux, macOS, and Windows patches now live in
+# this tree, and helium-owned sources are copied from chromium/
+# before the series is applied. It hands class and id names to
+# uBlock, disables unused Google features, dead web APIs, and
+# the web payment APIs, shrinks the profile menu, and supports
+# Widevine VMP. uBlock Origin is 1.77.4-4. Search engines stay
+# 202609082320 and onboarding stays 202610161403.
 %define chromium 158.0.8127.107
 %if %{with cef}
 # To find the CEF commit matching the Chromium version, look up the
@@ -147,7 +148,7 @@ Version:	%{helium_version}
 %endif
 %endif
 %endif
-Release:	2
+Release:	1
 # Freeze these before the CEF subpackages override Release. On this rpm the
 # last Release tag becomes the release macro for later lines.
 %global helium_release %{release}
@@ -187,11 +188,8 @@ Source1000:	https://github.com/imputnet/helium/archive/refs/tags/%{helium_versio
 # See deps.ini inside the helium tarball (Source1000) and keep in sync
 Source1001:	https://github.com/imputnet/helium-nonfree-assets/releases/download/202609082320/nonfree-search-engines-data-202609082320.tar.gz
 Source1002:	https://github.com/imputnet/helium-onboarding/releases/download/202610161403/helium-onboarding-202610161403.tar.gz
-Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.2/uBlock0_1.77.2.chromium.zip
-# helium-linux 0.22.6.1 is the Linux packaging revision for this Helium
-# release. The trailing .1 is not part of helium_version, so the tag is literal.
-Source1004:	https://github.com/imputnet/helium-linux/archive/refs/tags/0.22.6.1.tar.gz#/helium-linux-0.22.6.1.tar.gz
-# Profile named by chrome/build/linux.pgo.txt for Chromium %{chromium}.
+Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.4-4/uBlock0_1.77.4-4.chromium.zip
+# Profile named by chrome/build/linux.pgo.txt for Chromium %%{chromium}.
 # Official builds use it when chrome_pgo_phase=2. Builders have no network.
 Source1005:	https://storage.googleapis.com/chromium-optimization-profiles/pgo_profiles/chrome-linux-8127-1796061534-5beb8c30138c36a24181247fe7bdf53973f907c9-8ea640dfefa3c2cf52ae542a156c8130fd1b8fa0.profdata
 
@@ -800,7 +798,8 @@ cd ../..
 cd $HEDIR
 %autopatch -p1 -m 4000
 cd ..
-echo %{helium_version} >$HEDIR/chromium_version.txt
+# chromium_version.txt stays the Chromium version. The about string
+# is filled in below from %{helium_version}.
 # Disable a few patches: We don't want to allow Google to spy on our
 # users, but we don't want to prevent users from voluntarily using
 # Google services.
@@ -808,12 +807,9 @@ echo %{helium_version} >$HEDIR/chromium_version.txt
 # Match the old feature-removal patch only. Helium 0.21.2 added
 # inox-patchset/disable-autofill-download-manager.patch, which stops
 # crowdsourced form uploads. A bare "disable-autofill" pattern drops it.
-sed -i \
-	-e '/disable-autofill\.patch/d' \
-	-e '/prefs-only-keep-cookies-until-exit/d' \
-	-e '/XXXdisable-webstore-urls.patch/d' \
-	$HEDIR/patches/series
-# helium-linux's patch directory. Drop the patches that fight this package.
+# Helium 0.22.7 folded the Linux patches into this series. Drop the
+# ones that fight this package. Scope those patterns to helium/linux
+# so helium/core/change-chromium-branding.patch stays.
 # use-default-theme forces the generic theme and drops Qt on Plasma.
 # change-chromium-branding moves the profile to ~/.config/net.imput.helium
 # and rewrites the icon name our default-browser patch already returns.
@@ -822,16 +818,17 @@ sed -i \
 # disable-tab-strokes always hides the active-tab outline. Chromium already
 # skips that outline except on a system theme whose tab and frame contrast
 # is below 1.3, so keep the upstream behavior.
-tar xf %{S:1004}
-LINUXDIR=$(pwd)/helium-linux-0.22.6.1
 sed -i \
-	-e '/use-default-theme\.patch/d' \
-	-e '/change-chromium-branding\.patch/d' \
-	-e '/rename-chrome-binary\.patch/d' \
-	-e '/disable-tab-strokes\.patch/d' \
-	$LINUXDIR/patches/series
+	-e '/disable-autofill\.patch/d' \
+	-e '/prefs-only-keep-cookies-until-exit/d' \
+	-e '/XXXdisable-webstore-urls.patch/d' \
+	-e '/helium\/linux\/use-default-theme\.patch/d' \
+	-e '/helium\/linux\/change-chromium-branding\.patch/d' \
+	-e '/helium\/linux\/rename-chrome-binary\.patch/d' \
+	-e '/helium\/linux\/disable-tab-strokes\.patch/d' \
+	$HEDIR/patches/series
 python $HEDIR/utils/prune_binaries.py ./ $HEDIR/pruning.list --verbose || :
-python $HEDIR/utils/patches.py apply ./ $HEDIR/patches $LINUXDIR/patches
+python $HEDIR/utils/patches.py apply ./ $HEDIR/patches
 python $HEDIR/utils/domain_substitution.py apply -r $HEDIR/domain_regex.list -f $HEDIR/domain_substitution.list -c domainsubcache.tar.gz ./
 # Rewrite Chrome/Chromium and chrome:// in the string files, then apply
 # Helium's translations. Those translation ids are fingerprints of the
@@ -1213,7 +1210,7 @@ enable_perfetto_x64_cpu_opt=true
 # keep it off rather than fighting the new module flags.
 enable_precompiled_headers=false
 is_official_build=true
-# Helium 0.22.6 flags.gn no longer sets chrome_pgo_phase, sets use_siso,
+# Helium 0.22.7 flags.gn does not set chrome_pgo_phase, sets use_siso,
 # and sets symbol_level=1 with blink and v8 at 0. is_official_build would
 # select phase 2 on its own. Set it here so a later flags.gn cannot turn
 # it off. The profile is Source1005.

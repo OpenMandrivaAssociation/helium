@@ -3,9 +3,8 @@ sources:
   test_fonts.tar.gz: 336e775eec536b2d785cc80eff6ac39051931286
   nonfree-search-engines-data-202609082320.tar.gz: e2889a1e34ab49aebeb3fb199f4ec197bad71f31
   helium-onboarding-202610161403.tar.gz: f655a7e6d371b5855b8c8523962f111b58b2800d
-  0.22.6.tar.gz: 5db4b5c14056dfbf4347422883d92c8773a62bc6
-  helium-linux-0.22.6.1.tar.gz: 6d68cc87db099284c524def7eb99535364d22d71
-  uBlock0_1.77.2.chromium.zip: 613c8fee63a6e9a3787d636218b06fdb64dba6a3
   cef-8127-8900448.tar.gz: 0ec6d8ff4a1bd990c4b50d2dcbd0dede693a1c32
   chromium-158.0.8127.107-lite.tar.xz: c41236fdc8ade4061e802a14eb691ee589255ea2
   chrome-linux-8127-1796061534-5beb8c30138c36a24181247fe7bdf53973f907c9-8ea640dfefa3c2cf52ae542a156c8130fd1b8fa0.profdata: 5beb8c30138c36a24181247fe7bdf53973f907c9
+  0.22.7.tar.gz: 5b9f63b35ec0ad29ea589169ccd791399d7ef4b3
+  uBlock0_1.77.4-4.chromium.zip: 2496d9c76eee80839adf47abb6da119f0315472c
