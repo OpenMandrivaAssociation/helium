@@ -1306,21 +1306,28 @@ done
 mkdir -p third_party/gperf/cipd/bin
 ln -sfn %{_bindir}/gperf third_party/gperf/cipd/bin/
 
-# Choose ninja -j from free disk so parallel .o/.tmp files do not ENOSPC.
-# Rough budget: ~1.5 GiB free headroom per compile job, cap at min(nproc, 32).
-_ninja_jobs=$(df -Pk . | awk -v nproc="$(getconf _NPROCESSORS_ONLN)" '
+# Choose ninja -j from free disk and from RAM.
+# Disk: ~1.5 GiB free per job so parallel .o/.tmp files do not ENOSPC.
+# RAM: chrome_pgo_phase=2 makes clang hold the profile and full DWARF.
+# -j32 on c64-4 was SIGKILL'd (exit 137) compiling
+# v8/src/regexp/regexp-bytecode-generator.cc. Budget about 6 GiB per
+# job and leave 8 GiB for the rest of the machine. Cap at min(nproc, 32).
+_mem_gb=$(awk '/MemTotal/ {printf "%d", $2/1024/1024}' /proc/meminfo)
+_ninja_jobs=$(df -Pk . | awk -v nproc="$(getconf _NPROCESSORS_ONLN)" -v mem_gb="${_mem_gb:-0}" '
 	NR==2 {
 		free_gb = $4 / 1024 / 1024
 		j = int(free_gb / 1.5)
+		jm = int((mem_gb - 8) / 6)
+		if (jm < j) j = jm
 		if (j < 4) j = 4
 		if (j > nproc) j = nproc
 		if (j > 32) j = 32
 		print j
 	}')
 # Optional local cap: rpmbuild --define 'helium_ninja_jobs 8'
-# ABF does not define it, so builders keep the disk-based job count.
+# ABF does not define it, so builders keep the disk and RAM job count.
 %{?helium_ninja_jobs:_ninja_jobs=%{helium_ninja_jobs}}
-echo "Using ninja -j${_ninja_jobs} (nproc=$(getconf _NPROCESSORS_ONLN))"
+echo "Using ninja -j${_ninja_jobs} (nproc=$(getconf _NPROCESSORS_ONLN) mem_gb=${_mem_gb})"
 df -h . || :
 
 %if %{with browser}
