@@ -147,7 +147,7 @@ Version:	%{helium_version}
 %endif
 %endif
 %endif
-Release:	1
+Release:	2
 # Freeze these before the CEF subpackages override Release. On this rpm the
 # last Release tag becomes the release macro for later lines.
 %global helium_release %{release}
@@ -191,6 +191,9 @@ Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.2/uBlock0_
 # helium-linux 0.22.6.1 is the Linux packaging revision for this Helium
 # release. The trailing .1 is not part of helium_version, so the tag is literal.
 Source1004:	https://github.com/imputnet/helium-linux/archive/refs/tags/0.22.6.1.tar.gz#/helium-linux-0.22.6.1.tar.gz
+# Profile named by chrome/build/linux.pgo.txt for Chromium %{chromium}.
+# Official builds use it when chrome_pgo_phase=2. Builders have no network.
+Source1005:	https://storage.googleapis.com/chromium-optimization-profiles/pgo_profiles/chrome-linux-8127-1796061534-5beb8c30138c36a24181247fe7bdf53973f907c9-8ea640dfefa3c2cf52ae542a156c8130fd1b8fa0.profdata
 
 
 # ============================================================================
@@ -768,6 +771,19 @@ members of the Chromium and WebDriver teams.
 # ungoogled-chromium patches have been applied
 %setup -q -n chromium-%{chromium} -a 1000
 
+# chrome_pgo_phase=2 reads this file. update_pgo_profiles.py only checks
+# that it exists; it does not download during gn gen.
+_pgo_name=$(tr -d '[:space:]' < chrome/build/linux.pgo.txt)
+case "$_pgo_name" in
+chrome-linux-8127-1796061534-5beb8c30138c36a24181247fe7bdf53973f907c9-8ea640dfefa3c2cf52ae542a156c8130fd1b8fa0.profdata)
+	;;
+*)
+	echo "FATAL: chrome/build/linux.pgo.txt names ${_pgo_name}" >&2
+	exit 1
+	;;
+esac
+install -D -m 644 %{SOURCE1005} "chrome/build/pgo_profiles/${_pgo_name}"
+
 HEDIR=$(pwd)/helium-%{helium_version}
 mkdir -p third_party/search_engines_data/resources_internal
 cd third_party/search_engines_data/resources_internal
@@ -1197,10 +1213,12 @@ enable_perfetto_x64_cpu_opt=true
 # keep it off rather than fighting the new module flags.
 enable_precompiled_headers=false
 is_official_build=true
-# Helium 0.22.6 flags.gn drops chrome_pgo_phase=0, sets use_siso, and
-# sets symbol_level=1 with blink and v8 at 0. There is no PGO profile.
+# Helium 0.22.6 flags.gn no longer sets chrome_pgo_phase, sets use_siso,
+# and sets symbol_level=1 with blink and v8 at 0. is_official_build would
+# select phase 2 on its own. Set it here so a later flags.gn cannot turn
+# it off. The profile is Source1005.
 # Keep full DWARF: aarch64 builds are expected to emit it on Altra.
-chrome_pgo_phase=0
+chrome_pgo_phase=2
 use_siso=false
 symbol_level=2
 blink_symbol_level=2
@@ -1440,7 +1458,7 @@ fi
 # Same openmandriva.gn_args as the browser (system ffmpeg, no component DSO),
 # but no GTK: libcef dlopens GTK3 and gtk_init_check() opens a second Wayland
 # display next to Qt (OBS Browser: realloc(): invalid next size).
-out/Release/gn gen --script-executable=/usr/bin/python --args="$(cat $HEDIR/flags.gn ; echo ; cat openmandriva.gn_args) is_cfi=false use_thin_lto=false chrome_pgo_phase=0 blink_heap_inside_shared_library=true enable_cef=true use_gtk=false cef_use_gtk=false" out/Release-CEF
+out/Release/gn gen --script-executable=/usr/bin/python --args="$(cat $HEDIR/flags.gn ; echo ; cat openmandriva.gn_args) is_cfi=false use_thin_lto=false blink_heap_inside_shared_library=true enable_cef=true use_gtk=false cef_use_gtk=false" out/Release-CEF
 %if %{system ffmpeg}
 if ! grep -qE 'is_component_ffmpeg[[:space:]]*=[[:space:]]*false' out/Release-CEF/args.gn; then
 	echo "FATAL: CEF gn did not set is_component_ffmpeg=false" >&2
