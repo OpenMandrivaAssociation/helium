@@ -1,0 +1,36 @@
+--- a/ui/gtk/gtk.sigs
++++ b/ui/gtk/gtk.sigs
+@@ -49,8 +49,8 @@
+ gint gtk_icon_info_get_base_scale(GtkIconInfo* icon_info);
+ void gtk_icon_info_load_symbolic_for_context_async(GtkIconInfo* icon_info, GtkStyleContext* context, GCancellable* cancellable, GAsyncReadyCallback callback, gpointer user_data);
+ GdkPixbuf* gtk_icon_info_load_symbolic_for_context_finish(GtkIconInfo* icon_info, GAsyncResult* res, gboolean* was_symbolic, GError** error);
+-void gtk_icon_theme_get_search_path(GtkIconTheme* icon_theme, gchar*** path, gint* n_elements);
+-void gtk_icon_theme_set_search_path(GtkIconTheme* icon_theme, const gchar** path, gint n_elements);
++char** gtk_icon_theme_get_search_path(GtkIconTheme* icon_theme);
++void gtk_icon_theme_set_search_path(GtkIconTheme* icon_theme, const char* const* path);
+ void gtk_icon_theme_prepend_search_path(GtkIconTheme* icon_theme, const gchar* path);
+ void gtk_snapshot_render_background(GtkSnapshot* snapshot, GtkStyleContext* context, double x, double y, double width, double height);
+ GType gtk_menu_get_type(void);
+--- a/ui/gtk/gtk_util.cc
++++ b/ui/gtk/gtk_util.cc
+@@ -763,6 +763,10 @@
+ 
+ base::ScopedClosureRunner PrependIconThemeSearchPathForTesting(
+     const base::FilePath& path) {
++// GTK 4 replaced the out-parameter search path with a NULL-terminated
++// char** and dropped gtk_icon_theme_prepend_search_path. This helper only
++// restores a GTK 3 theme path after a test.
++#if !GTK_CHECK_VERSION(4, 0, 0)
+   if (GtkCheckVersion(4)) {
+     return base::ScopedClosureRunner();
+   }
+@@ -778,6 +782,9 @@
+         g_strfreev(search_path);
+       },
+       theme, search_path, n_elements));
++#else
++  return base::ScopedClosureRunner();
++#endif
+ }
+ 
+ base::ScopedClosureRunner AddGlobalCssForTesting(const std::string& css) {
