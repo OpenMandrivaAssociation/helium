@@ -68,7 +68,7 @@
      deps += [
        "//build/rust/crubit",
        "//components/cbor/rust:cbor_rust_bindings",
-@@ -62,9 +65,9 @@
+@@ -95,9 +98,9 @@
      "//testing/gtest",
      "//third_party/fuzztest",
    ]
@@ -76,6 +76,9 @@
 -    deps += [ "//components/cbor/rust:cbor_rust_unittests" ]
 +  if (enable_cpp_api_from_rust) {
 +    deps += [ "//components/cbor/rust:cbor_rust_unittests" ]
+   }
+   if (is_ios) {
+     deps += [ ":unit_tests_bundle_data" ]
    }
 --- a/third_party/blink/renderer/platform/BUILD.gn
 +++ b/third_party/blink/renderer/platform/BUILD.gn
