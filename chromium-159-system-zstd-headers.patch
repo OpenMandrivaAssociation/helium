@@ -1,0 +1,13 @@
+--- a/build/linux/unbundle/zstd.gn
++++ b/build/linux/unbundle/zstd.gn
+@@ -26,3 +26,10 @@
+   public_configs = [ ":system_zstd" ]
+   public_deps = [ ":zstd_headers" ]
+ }
++
++# Caspian and //net (with the zstd filter disabled) depend on :headers.
++# The bundled BUILD.gn has that target; this system shim did not.
++source_set("headers") {
++  public_configs = [ ":system_zstd" ]
++  public_deps = [ ":zstd_headers" ]
++}
