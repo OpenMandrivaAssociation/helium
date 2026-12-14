@@ -1,0 +1,12 @@
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -1126,8 +1126,8 @@
+     }
+ 
+     if (use_dbus) {
++      # Do not pass -DUSE_DBUS. BUILDFLAG(USE_DBUS) would paste that macro.
+       deps += [ "//dbus" ]
+-      defines = [ "USE_DBUS" ]
+     }
+   }
+ 

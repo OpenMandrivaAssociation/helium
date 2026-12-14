@@ -459,6 +459,10 @@ Patch2004:	cef-patcher-fuzz.patch
 # This Chrome matches, so the patch only matters if a future bump lags.
 # Kept so a mismatch still translates wrappers instead of aborting prep.
 Patch2005:	cef-8037-version-manager-old-chrome.patch
+# CEF passes -DUSE_DBUS. Chromium 159's BUILDFLAG(USE_DBUS) then pastes
+# that macro into BUILDFLAG_INTERNAL_1 and libcef fails to compile.
+# The buildflag header already records use_dbus. Keep the dbus dependency.
+Patch2006:	cef-8127-no-use-dbus-define.patch
 # This CEF branch already contains the Chromium 155 libcef fixes that used
 # to be separate patches: incognito runtime-views context, ProductInfo
 # accessors, the nested patch refresh, mojom disable_variants removal,
