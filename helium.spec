@@ -1054,6 +1054,10 @@ use_partition_alloc_as_malloc=false
 enable_backup_ref_ptr_support=false
 enable_dangling_raw_ptr_checks=false
 use_allocator_shim=false
+# Chromium 159 defaults use_alloc_token on for official clang builds.
+# The shim only accepts those calls when PartitionAlloc is malloc, which
+# stays off because it fights snmalloc.
+use_alloc_token=false
 is_debug=false
 is_clang=true
 # FIXME at some point, instead of disabling modules, fix them.
