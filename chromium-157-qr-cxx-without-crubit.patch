@@ -1,6 +1,6 @@
 --- a/build/rust/crubit/BUILD.gn
 +++ b/build/rust/crubit/BUILD.gn
-@@ -33,7 +33,11 @@
+@@ -47,23 +47,31 @@
  # code that needs to name these types (e.g. to call `CRef::unchanging`) should
  # depend on this target.
  group("cref") {
@@ -9,6 +9,28 @@
 +  # Leave the group empty unless rust_api_from_cpp is actually enabled.
 +  if (enable_rust_api_from_cpp) {
 +    public_deps = [ "$crubit_src_dir/support:cref" ]
++  }
+ }
+ 
+ # The `ctor` crate provides `Ctor`, `CtorNew`, `Emplace`, and `emplace!` - Rust
+ # APIs for constructing C++ objects that can't be moved by Rust (e.g. `GURL`).
+ # Rust code that needs to construct such objects should depend on this target.
+ group("ctor") {
+-  public_deps = [ "$crubit_src_dir/support:ctor" ]
++  if (enable_rust_api_from_cpp) {
++    public_deps = [ "$crubit_src_dir/support:ctor" ]
++  }
+ }
+ 
+ # The `forward_declare` crate provides the `CppCoerce` trait for conversions
+ # between a forward-declared (incomplete) C++ type and its full definition
+ # (these are separate Rust types, often in different `rust_api_from_cpp`
+ # crates).  Rust code that needs to do such conversions should depend on this
+ # target.
+ group("forward_declare") {
+-  public_deps = [ "$crubit_src_dir/support:forward_declare" ]
++  if (enable_rust_api_from_cpp) {
++    public_deps = [ "$crubit_src_dir/support:forward_declare" ]
 +  }
  }
  
@@ -133,7 +155,7 @@
  
 +#if BUILDFLAG(ENABLE_CPP_API_FROM_RUST)
  Error RustErrorToCppError(const ::qr_code::types::QrError& rust_error) {
-   if (rust_error == ::qr_code::types::QrError::MakeDataTooLong()) {
+   if (rust_error == ::qr_code::types::QrError::DataTooLong::Make()) {
      return Error::kInputTooLong;
 @@ -63,5 +71,32 @@
    CHECK_EQ(code.data.size(), static_cast<size_t>(code.qr_size * code.qr_size));

@@ -93,20 +93,17 @@ Name:		helium
 # CEF subpackages set Version: %{chromium} below. On this rpm, the last
 # Version: tag becomes %{version} in scriptlets, so keep the Helium version
 # in a separate macro and use it everywhere the browser (not CEF) version is meant.
-%global helium_version 0.22.7
+%global helium_version 0.23.1
 Version:	%{helium_version}
 # https://chromiumdash.appspot.com/releases?platform=Linux
 # Tested with helium: `cat chromium_version.txt`
 # https://github.com/imputnet/helium/blob/main/chromium_version.txt
-# Helium 0.22.7 stays on Chromium 158.0.8127.107. The Helium
-# revision is 7. Linux, macOS, and Windows patches now live in
-# this tree, and helium-owned sources are copied from chromium/
-# before the series is applied. It hands class and id names to
-# uBlock, disables unused Google features, dead web APIs, and
-# the web payment APIs, shrinks the profile menu, and supports
-# Widevine VMP. uBlock Origin is 1.77.4-4. Search engines stay
-# 202609082320 and onboarding stays 202610161403.
-%define chromium 158.0.8127.107
+# Helium 0.23.1 moves to Chromium 159.0.8154.58. The 8 December
+# 2026 stable batch has 273 security fixes. Helium asks before
+# installing Widevine, blurs the progress-bar glow, and simplifies
+# the rounded frame. uBlock Origin stays 1.77.4-4. Search engines
+# stay 202609082320 and onboarding stays 202610161403.
+%define chromium 159.0.8154.58
 %if %{with cef}
 # To find the CEF commit matching the Chromium version, look up the
 # right branch at
@@ -120,13 +117,13 @@ Version:	%{helium_version}
 # https://github.com/chromiumembedded/cef/issues/3616 fixed in cef upstream.
 # If we run into this problem, we need to either use custom libxml or build
 # system libxml with TLS disabled.
-# CEF branch 8127 matches this Chromium milestone. The stored
+# CEF has no branch 8154. It tracks even milestones, and 8195 is
+# Chromium 160. Stay on branch 8127. The stored
 # cef-8127-8900448.tar.gz is commit
 # 89004482e7003e635a6178275ac8c294c1512103 (2026-12-02).
-# CHROMIUM_BUILD_COMPATIBILITY.txt says refs/tags/158.0.8127.108.
-# Linux stable is .107. .108 only increments VERSION for Windows
-# and Mac. Do not replace this commit archive with a floating
-# branch URL.
+# CHROMIUM_BUILD_COMPATIBILITY.txt on that snapshot says
+# refs/tags/158.0.8127.108. The nested patches are retargeted for
+# Chromium 159. Do not point this archive at branch 8195 or master.
 %define cef 89004482e7003e635a6178275ac8c294c1512103
 %define cefversion 8127
 # make_distrib expects out/Release_GN_<arch>; CEF is built in out/Release-CEF.
@@ -160,10 +157,9 @@ Release:	1
 Summary:	A fast, privacy friendly, web browser based on Ungoogled Chromium
 Group:		Networking/WWW
 License:	BSD, LGPL
-# Chromium source. 158.0.8127.107 shipped on the Linux channel, so both
-# the official lite tarball and the Gentoo chromium-linux archive
-# exist. The default is the official lite tarball. --without
-# from_google selects the Gentoo archive.
+# Chromium source. 159.0.8154.58 shipped on the Linux channel, so
+# the official lite tarball exists. The default is that tarball.
+# --without from_google selects the Gentoo archive.
 %bcond_without from_google
 %if %{with from_google}
 Source0:	https://commondatastorage.googleapis.com/chromium-browser-official/chromium-%{chromium}-lite.tar.xz
@@ -191,7 +187,7 @@ Source1002:	https://github.com/imputnet/helium-onboarding/releases/download/2026
 Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.4-4/uBlock0_1.77.4-4.chromium.zip
 # Profile named by chrome/build/linux.pgo.txt for Chromium %%{chromium}.
 # Official builds use it when chrome_pgo_phase=2. Builders have no network.
-Source1005:	https://storage.googleapis.com/chromium-optimization-profiles/pgo_profiles/chrome-linux-8127-1796061534-5beb8c30138c36a24181247fe7bdf53973f907c9-8ea640dfefa3c2cf52ae542a156c8130fd1b8fa0.profdata
+Source1005:	https://storage.googleapis.com/chromium-optimization-profiles/pgo_profiles/chrome-linux-8154-1796147335-9541eb7b457613d83ea4aaefcec160a61b61fa69-06186ececb27a2430d9b32af44c714cec5b3ccd6.profdata
 
 
 # ============================================================================
@@ -386,6 +382,11 @@ Patch1056:	helium-wayland-ozone-silent-no-vulkan.patch
 # process then dies in DmaBufImageSiblingVkLinux. Map it to
 # VK_FORMAT_R16G16B16A16_SFLOAT, which RADV already advertises.
 Patch1066:	chromium-angle-abgr16161616f-vulkan.patch
+# Selecting text must not publish it to the selection clipboard. Plasma
+# mirrors that buffer onto the regular clipboard, so a highlight replaced
+# a previous Ctrl+C copy. Copy, Cut, and the context-menu Copy command
+# still write the regular clipboard.
+Patch1067:	helium-no-selection-clipboard.patch
 # Chromium 152+ CBOR (and 153 Blink font-format) depend on Crubit (bundled
 # rust-toolchain). System rust sets rust_sysroot_absolute and
 # enable_cpp_api_from_rust=false; keep the C++ CBOR path, switch font-format
@@ -435,7 +436,11 @@ Patch1063:	chromium-156-ffmpeg-itut-t35.patch
 # pref removed by ungoogled-chromium). signin_allowed_4276 no longer reads
 # prefs::kSigninAllowed or registers prefs::kSigninAllowedOnNextStartup.
 # TriggerListAccounts returns without calling Gaia.
-# This file is the CEF 8127 / Chromium 158 rebase.
+# This file retargets the CEF 8127 nested patches onto Chromium 159.
+# It also contains the policy-connector USER_VISIBLE change, the
+# empty GCM Start() early return, and the BrowserView
+# AnimationDelegateViews initializer. Do not apply those again:
+# the context they used to match is already in this file.
 Patch2000:	cef-8127-helium-patch-rebase.patch
 Patch2002:	cef-126-zlib-ng.patch
 # Qt cefclient sample + host libstdc++ wrapper (applied inside cef/).
@@ -451,23 +456,6 @@ Patch2005:	cef-8037-version-manager-old-chrome.patch
 # accessors, the nested patch refresh, mojom disable_variants removal,
 # NativeTheme forced dark/light methods (light_mode_3534 adds them back),
 # and the libcef API adjustments. Do not reapply those.
-# Helium changes CreatePlatformProvider to USER_VISIBLE before CEF patch.sh.
-# Refresh the nested policy patch so that hunk matches and the higher task
-# priority is kept.
-Patch2009:	cef-8037-policy-connector-user-visible.patch
-# Helium empties GCMClientImpl::Start before cef/tools/patch.sh. The nested
-# hunk still expects the old DCHECK body, and fuzz 3 then inserts return
-# after StartGCM(). Retarget that early return onto the empty Start().
-# Do not leave a space-only line between that hunk and the Register hunk.
-# patch(1) stops reading there, exits 0, and drops the GCM_DISABLED return.
-Patch2011:	cef-8078-gcm-empty-start.patch
-# Helium 0.22.5's zen-mode patch makes BrowserView inherit
-# views::AnimationDelegateViews and initializes it in the constructor.
-# chrome_runtime_views.patch still splits that constructor into
-# BrowserView() plus InitBrowser, but its context omits the new
-# initializer, so browser_view.cc hunk 3 fails. Keep the initializer
-# on both sides of the hunk.
-Patch2012:	cef-8127-browser-view-animation-delegate.patch
 # CEF 8900448 already inserts the iconic-window return in Enable(),
 # after the root HWND is taken and before AddObserver. The old retarget
 # (cef-8127-occlusion-minimized.patch) was for the 8c29be2 snapshot,
@@ -773,7 +761,7 @@ members of the Chromium and WebDriver teams.
 # that it exists; it does not download during gn gen.
 _pgo_name=$(tr -d '[:space:]' < chrome/build/linux.pgo.txt)
 case "$_pgo_name" in
-chrome-linux-8127-1796061534-5beb8c30138c36a24181247fe7bdf53973f907c9-8ea640dfefa3c2cf52ae542a156c8130fd1b8fa0.profdata)
+chrome-linux-8154-1796147335-9541eb7b457613d83ea4aaefcec160a61b61fa69-06186ececb27a2430d9b32af44c714cec5b3ccd6.profdata)
 	;;
 *)
 	echo "FATAL: chrome/build/linux.pgo.txt names ${_pgo_name}" >&2
@@ -1210,7 +1198,7 @@ enable_perfetto_x64_cpu_opt=true
 # keep it off rather than fighting the new module flags.
 enable_precompiled_headers=false
 is_official_build=true
-# Helium 0.22.7 flags.gn does not set chrome_pgo_phase, sets use_siso,
+# Helium 0.23.1 flags.gn does not set chrome_pgo_phase, sets use_siso,
 # and sets symbol_level=1 with blink and v8 at 0. is_official_build would
 # select phase 2 on its own. Set it here so a later flags.gn cannot turn
 # it off. The profile is Source1005.

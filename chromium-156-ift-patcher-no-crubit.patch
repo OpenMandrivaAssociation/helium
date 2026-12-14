@@ -1,3 +1,7 @@
+# System Rust does not build Crubit ift_patcher_rs bindings. Stub the
+# Incremental Font Transfer patcher so a highlight of the feature still
+# links. Create() returns null, which callers already treat as a normal font.
+
 --- a/third_party/blink/renderer/platform/fonts/ift/ift_patcher.cc
 +++ b/third_party/blink/renderer/platform/fonts/ift/ift_patcher.cc
 @@ -4,14 +4,6 @@
@@ -15,7 +19,7 @@
  namespace blink {
  
  IftSubsetDefinition::IftSubsetDefinition() = default;
-@@ -28,34 +20,27 @@
+@@ -28,34 +20,21 @@
  IftSubsetDefinition& IftSubsetDefinition::operator=(
      const IftSubsetDefinition&) = default;
  
@@ -46,26 +50,25 @@
 -void IftSubsetDefinition::Union(const IftSubsetDefinition& other) {
 -  subset_.union_(other.subset_);
 -}
-+void IftSubsetDefinition::Union(const IftSubsetDefinition&) {}
- 
+-
 -void IftSubsetDefinition::Clear() {
 -  subset_.clear();
 -}
-+void IftSubsetDefinition::Clear() {}
++void IftSubsetDefinition::Union(const IftSubsetDefinition&) {}
  
 -IftPatcher::IftPatcher(ift_patcher_rs::IftPatcher patcher)
 -    : patcher_(std::move(patcher)) {}
-+std::unique_ptr<IftPatcher> IftPatcher::Create(base::span<const uint8_t>) {
-+  // System rust has no Crubit, so the generated ift_patcher_rs bindings are
-+  // not built. Callers already treat a null patcher as a normal font.
-+  return nullptr;
-+}
++void IftSubsetDefinition::Clear() {}
  
  IftPatcher::~IftPatcher() = default;
  
-@@ -63,73 +48,32 @@
- 
+@@ -64,91 +43,46 @@
  IftPatcher& IftPatcher::operator=(IftPatcher&&) = default;
+ 
+ std::unique_ptr<IftPatcher> IftPatcher::Clone() const {
+-  return base::WrapUnique(new IftPatcher(ift_patcher_rs::IftPatcher(patcher_)));
++  return nullptr;
+ }
  
 -std::unique_ptr<IftPatcher> IftPatcher::Create(
 -    base::span<const uint8_t> font_data) {
@@ -77,10 +80,14 @@
 -  }
 -  return base::WrapUnique(
 -      new IftPatcher(ift_patcher_rs::IftPatcher(font_data)));
--}
--
++std::unique_ptr<IftPatcher> IftPatcher::Create(base::span<const uint8_t>) {
++  // System rust has no Crubit, so the generated ift_patcher_rs bindings are
++  // not built. Callers already treat a null patcher as a normal font.
++  return nullptr;
+ }
+ 
  base::span<const uint8_t> IftPatcher::GetFontData() const {
--  rs_std::SliceRef<const ::std::uint8_t> font_data = patcher_.font_data();
+-  rs::SliceRef<const ::std::uint8_t> font_data = patcher_.font_data();
 -  return base::span(font_data.to_span());
 +  return {};
  }
@@ -99,15 +106,21 @@
  
 -void IftPatcher::MarkFontDataRendered() {
 -  patcher_.mark_rendered();
+-}
 +void IftPatcher::MarkFontDataRendered() {}
-+
-+Vector<String> IftPatcher::RequestPatches(const IftSubsetDefinition&) {
-+  return {};
- }
  
--Vector<String> IftPatcher::RequestPatches(const IftSubsetDefinition& subset) {
--  rs_std::Vec<::rs::alloc::string::String> urls =
+-void IftPatcher::BeginExtension() {
+-  patcher_.begin_extension();
+-}
++void IftPatcher::BeginExtension() {}
+ 
+ base::expected<Vector<String>, IftPatcher::RequestError>
+-IftPatcher::RequestPatches(const IftSubsetDefinition& subset) {
+-  rs::Vec<::rs::alloc::string::String> urls =
 -      patcher_.request_patches(subset.subset_);
+-  if (patcher_.patch_limit_exceeded()) {
+-    return base::unexpected(RequestError::kPatchLimitExceeded);
+-  }
 -  Vector<String> ret;
 -  ret.ReserveInitialCapacity(base::checked_cast<wtf_size_t>(urls.size()));
 -  for (const ::rs::alloc::string::String& url : urls) {
@@ -119,7 +132,7 @@
 -void IftPatcher::AddPatchData(const String& url,
 -                              base::span<const uint8_t> data) {
 -  std::string utf8_url = url.Utf8();
--  patcher_.add_patch_data(rs_std::StrRef::FromUtf8Unchecked(utf8_url), data);
+-  patcher_.add_patch_data(rs::StrRef::FromUtf8Unchecked(utf8_url), data);
 -}
 -
 -IftPatcher::ApplyStatus IftPatcher::ApplyPatches(
@@ -137,30 +150,42 @@
 -      return ApplyStatus::kPatchError;
 -    case ift_patcher_rs::IftApplyStatus::Tag::MissingPatches:
 -      return ApplyStatus::kMissingPatches;
+-    case ift_patcher_rs::IftApplyStatus::Tag::PatchLimitExceeded:
+-      return ApplyStatus::kPatchLimitExceeded;
 -  }
++IftPatcher::RequestPatches(const IftSubsetDefinition&) {
++  return Vector<String>();
+ }
+ 
+-bool IftPatcher::HasPendingPatchRequests() const {
+-  return patcher_.has_pending_patch_requests();
 +void IftPatcher::AddPatchData(const String&, base::span<const uint8_t>) {}
 +
 +IftPatcher::ApplyStatus IftPatcher::ApplyPatches(const IftSubsetDefinition&) {
 +  return ApplyStatus::kInvalidFont;
  }
  
- bool IftPatcher::HasPendingPatchRequests() const {
--  return patcher_.has_pending_patch_requests();
+-void IftPatcher::SetPatchLimitsForTesting(uint32_t max_invalidating_patches,
+-                                          uint32_t max_total_patches) {
+-  patcher_.set_patch_limits(max_invalidating_patches, max_total_patches);
++bool IftPatcher::HasPendingPatchRequests() const {
 +  return false;
  }
  
++void IftPatcher::SetPatchLimitsForTesting(uint32_t, uint32_t) {}
++
  }  // namespace blink
 --- a/third_party/blink/renderer/platform/fonts/ift/ift_patcher.h
 +++ b/third_party/blink/renderer/platform/fonts/ift/ift_patcher.h
-@@ -9,7 +9,6 @@
- 
+@@ -12,7 +12,6 @@
  #include "base/compiler_specific.h"
  #include "base/containers/span.h"
+ #include "base/types/expected.h"
 -#include "third_party/blink/renderer/platform/fonts/ift_patcher_rs.h"
  #include "third_party/blink/renderer/platform/platform_export.h"
  #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
  #include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
-@@ -52,15 +51,6 @@
+@@ -55,15 +54,6 @@
    // subset definition.
    void Clear();
  
@@ -176,9 +201,9 @@
  };
  
  // Font patching for Incremental Font Transfer (IFT), conforming to the W3C IFT
-@@ -139,10 +129,6 @@
-   // `AddPatchData()`.
-   bool HasPendingPatchRequests() const;
+@@ -171,10 +161,6 @@
+   void SetPatchLimitsForTesting(uint32_t max_invalidating_patches,
+                                 uint32_t max_total_patches);
  
 - private:
 -  explicit IftPatcher(ift_patcher_rs::IftPatcher patcher);

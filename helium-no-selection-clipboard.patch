@@ -1,0 +1,97 @@
+# Selecting text must not publish it to the selection clipboard.
+# Plasma mirrors that buffer onto the regular clipboard, so a highlight
+# replaced a previous Ctrl+C copy. Copy, Cut, and the context-menu Copy
+# command still write the regular clipboard. Middle-click paste still
+# reads a selection that another application published.
+
+--- a/content/browser/renderer_host/render_widget_host_view_aura.cc	2026-12-02 01:03:02.000000000 +0100
++++ b/content/browser/renderer_host/render_widget_host_view_aura.cc	2026-12-14 05:37:28.991199554 +0100
+@@ -80,8 +80,6 @@
+ #include "ui/aura/window_tree_host.h"
+ #include "ui/aura_extra/window_position_in_root_monitor.h"
+ #include "ui/base/class_property.h"
+-#include "ui/base/clipboard/clipboard.h"
+-#include "ui/base/clipboard/scoped_clipboard_writer.h"
+ #include "ui/base/cursor/cursor.h"
+ #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
+ #include "ui/base/hit_test.h"
+@@ -3928,17 +3926,9 @@
+     }
+   }
+ 
+-  if (ui::Clipboard::IsSupportedClipboardBuffer(
+-          ui::ClipboardBuffer::kSelection)) {
+-    const TextInputManager::TextSelection* selection =
+-        GetTextInputManager()->GetTextSelection(focused_view);
+-    if (selection->selected_text().length()) {
+-      // Set the ClipboardBuffer::kSelection to the ui::Clipboard.
+-      ui::ScopedClipboardWriter clipboard_writer(
+-          ui::ClipboardBuffer::kSelection);
+-      clipboard_writer.WriteText(selection->selected_text());
+-    }
+-  }
++  // A highlight is not a copy. Publishing it on the selection clipboard makes
++  // Plasma mirror it onto the regular clipboard. Copy and the context menu
++  // still write ClipboardBuffer::kCopyPaste.
+ }
+ 
+ void RenderWidgetHostViewAura::SetPopupChild(
+--- a/ui/views/controls/textfield/textfield.cc	2026-12-02 01:03:02.000000000 +0100
++++ b/ui/views/controls/textfield/textfield.cc	2026-12-14 05:37:28.991352906 +0100
+@@ -2828,16 +2828,7 @@
+ }
+ 
+ void Textfield::UpdateSelectionClipboard() {
+-  if (ui::Clipboard::IsSupportedClipboardBuffer(
+-          ui::ClipboardBuffer::kSelection)) {
+-    if (text_input_type_ != ui::TEXT_INPUT_TYPE_PASSWORD) {
+-      ui::ScopedClipboardWriter(ui::ClipboardBuffer::kSelection)
+-          .WriteText(GetSelectedText());
+-      if (controller_) {
+-        controller_->OnAfterCutOrCopy(ui::ClipboardBuffer::kSelection);
+-      }
+-    }
+-  }
++  // A highlight is not a copy. Copy and Cut write the regular clipboard.
+ }
+ 
+ void Textfield::UpdateBackgroundColor() {
+--- a/ui/views/controls/label.cc	2026-12-02 01:03:02.000000000 +0100
++++ b/ui/views/controls/label.cc	2026-12-14 05:37:28.991452157 +0100
+@@ -1324,13 +1324,7 @@
+ }
+ 
+ void Label::UpdateSelectionClipboard() {
+-  if (ui::Clipboard::IsSupportedClipboardBuffer(
+-          ui::ClipboardBuffer::kSelection)) {
+-    if (!GetObscured()) {
+-      ui::ScopedClipboardWriter(ui::ClipboardBuffer::kSelection)
+-          .WriteText(GetSelectedText());
+-    }
+-  }
++  // A highlight is not a copy. CopyToClipboard writes the regular clipboard.
+ }
+ 
+ bool Label::IsCommandIdChecked(int command_id) const {
+--- a/chrome/browser/ui/views/omnibox/omnibox_view_views.cc	2026-12-14 05:32:41.077403521 +0100
++++ b/chrome/browser/ui/views/omnibox/omnibox_view_views.cc	2026-12-14 05:37:28.991752171 +0100
+@@ -2566,18 +2566,7 @@
+ }
+ 
+ void OmniboxViewViews::UpdateSelectionClipboard() {
+-  if (ui::Clipboard::IsSupportedClipboardBuffer(
+-          ui::ClipboardBuffer::kSelection)) {
+-    if (GetTextInputType() != ui::TEXT_INPUT_TYPE_PASSWORD) {
+-      std::u16string text(GetSelectedText());
+-      HandleCutOrCopyAdjustments(ui::ClipboardBuffer::kSelection, &text);
+-      ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kSelection);
+-      writer.WriteText(text);
+-      if (!ShouldDoLearning()) {
+-        writer.MarkAsOffTheRecord();
+-      }
+-    }
+-  }
++  // A highlight is not a copy. Copy still writes the regular clipboard.
+ }
+ 
+ void OmniboxViewViews::OnCompositingDidCommit(ui::Compositor* compositor) {

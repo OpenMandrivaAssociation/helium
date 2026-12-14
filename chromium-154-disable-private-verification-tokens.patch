@@ -153,10 +153,10 @@
      "//chrome/browser/profiles:profile",
      "//chrome/browser/update_client",
      "//chrome/common",
-@@ -163,7 +162,6 @@ source_set("impl") {
+@@ -176,7 +176,6 @@
+     "//components/optimization_guide/proto:optimization_guide_proto",
+     "//components/passage_embeddings/core",
      "//components/permissions",
-     "//components/privacy_sandbox:features",
-     "//components/privacy_sandbox/privacy_sandbox_attestations",
 -    "//components/private_verification_tokens/common:private_verification_tokens_issuer_config",
      "//components/safe_browsing/core/common:features",
      "//components/search",
@@ -200,18 +200,19 @@
  }  // namespace component_updater
 --- a/chrome/browser/private_verification_tokens/BUILD.gn
 +++ b/chrome/browser/private_verification_tokens/BUILD.gn
-@@ -53,11 +48,7 @@ source_set("browser_tests") {
-     "//chrome/test:test_support",
+@@ -81,11 +81,7 @@
+     "//chrome/test/base:browser_test_waiters",
      "//chrome/test/base:chrome_test_utils",
      "//components/content_settings/core/common",
 -    "//components/private_verification_tokens/common:private_verification_tokens_database",
 -    "//components/private_verification_tokens/common:private_verification_tokens_issuer_config",
 -    "//components/private_verification_tokens/common:test_support",
 -    "//components/private_verification_tokens/common/athm_ffi:athm_ffi_bindings",
+-    "//components/search_engines",
++        "//components/search_engines",
      "//net:test_support",
      "//services/network:test_support",
      "//url",
-   ]
 @@ -79,11 +70,6 @@ source_set("unit_tests") {
      "//components/content_settings/core/common",
      "//components/private_verification_tokens/common:privacy_pass_athm_batch_request",
@@ -226,14 +227,14 @@
      "//services/network:test_support",
 --- a/chrome/browser/profiles/BUILD.gn
 +++ b/chrome/browser/profiles/BUILD.gn
-@@ -809,7 +809,6 @@ source_set("profiles_extra_parts_impl")
+@@ -849,7 +849,6 @@
      "//chrome/browser/privacy_sandbox:headers",
      "//chrome/browser/private_ai",
      "//chrome/browser/private_insights",
 -    "//chrome/browser/private_verification_tokens",
      "//chrome/browser/push_messaging",
+     "//chrome/browser/reader_mode",
      "//chrome/browser/reading_list",
-     "//chrome/browser/reduce_accept_language",
 --- a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 +++ b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 @@ -1364,7 +1364,6 @@ void ChromeBrowserMainExtraPartsProfiles
@@ -282,8 +283,8 @@
      "//components/update_client",
      "//mojo/public/cpp/base:protobuf_support",
      "//services/network/public/cpp",
-@@ -106,8 +105,6 @@ source_set("unit_tests") {
-     "//components/history_embeddings/core",
+@@ -101,8 +101,6 @@
+     "//components/component_updater:test_support",
      "//components/optimization_guide/core",
      "//components/optimization_guide/proto:optimization_guide_proto",
 -    "//components/private_verification_tokens/common:private_verification_tokens_issuer_config",
@@ -406,7 +407,7 @@
  
 --- a/components/private_verification_tokens/common/privacy_pass_athm_batch_request.cc
 +++ b/components/private_verification_tokens/common/privacy_pass_athm_batch_request.cc
-@@ -4,82 +4,21 @@
+@@ -4,81 +4,21 @@
  
  #include "components/private_verification_tokens/common/privacy_pass_athm_batch_request.h"
  
@@ -433,11 +434,10 @@
 -  }
 -
 -  auto client_result = PrivacyPassBatchClient::try_new(
--      rs_std::SliceRef<const uint8_t>(issuer_config.public_key.public_key()),
--      rs_std::SliceRef<const uint8_t>(
--          issuer_config.public_key.public_key_proof()),
+-      rs::SliceRef<const uint8_t>(issuer_config.public_key.public_key()),
+-      rs::SliceRef<const uint8_t>(issuer_config.public_key.public_key_proof()),
 -      num_buckets,
--      rs_std::SliceRef<const uint8_t>(
+-      rs::SliceRef<const uint8_t>(
 -          base::as_byte_span(issuer_config.deployment_id)),
 -      issuer_config.public_key.version(),
 -      static_cast<size_t>(issuer_config.batch_size));
@@ -475,9 +475,9 @@
 -
 -  auto finalize_result =
 -      std::exchange(batch_client_, std::nullopt)
--          ->finalize(rs_std::SliceRef<const uint8_t>(response_body));
+-          ->finalize(rs::SliceRef<const uint8_t>(response_body));
 -  if (!finalize_result.has_value()) {
--    if (finalize_result.error() == AthmStatus::MakeInvalidInput()) {
+-    if (finalize_result.error() == AthmStatus::InvalidInput::Make()) {
 -      return base::unexpected(
 -          PrivacyPassAthmBatchRequestError::kInvalidResponseBodyLength);
 -    }

@@ -551,9 +551,9 @@
  }  // namespace web_package
 --- a/components/web_package/rust/BUILD.gn
 +++ b/components/web_package/rust/BUILD.gn
-@@ -8,8 +8,10 @@
+@@ -7,10 +7,12 @@
+ rust_static_library("web_package_rust") {
    visibility = [ "//components/web_package/*" ]
-   crate_name = "web_package_rust"
    crate_root = "lib.rs"
 +  allow_unsafe = true
    sources = [
@@ -562,6 +562,8 @@
      "http.rs",
      "parser.rs",
      "types.rs",
+     crate_root,
+   ]
 @@ -17,11 +19,9 @@
  
    deps = [ "//components/cbor/rust:cbor" ]
@@ -785,7 +787,7 @@
    std::optional<uint64_t> start_reading_offset_;
    ParseMetadataCallback result_callback_;
    ParsingCompleteCallback complete_callback_;
--  rs_std::Vec<rust::SectionOffsetEntry> metadata_sections_to_read_;
+-  rs::Vec<rust::SectionOffsetEntry> metadata_sections_to_read_;
 +  ::rust::Vec<rust::FfiSection> metadata_sections_to_read_;
    uint64_t responses_section_offset_ = 0;
    uint64_t responses_section_length_ = 0;

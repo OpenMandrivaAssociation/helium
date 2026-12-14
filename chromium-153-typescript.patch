@@ -23,7 +23,7 @@ Credit: https://github.com/ungoogled-software/ungoogled-chromium/pull/3946
  
    # Enable the WebUI tab strip new tab button
    # (chrome://tabstrip-ntb.top-chrome).
-   enable_webui_tabstrip_ntb = is_desktop_android
+   enable_webui_tabstrip_ntb = is_android
  }
 --- a/third_party/devtools-frontend/src/third_party/typescript/typescript.py
 +++ b/third_party/devtools-frontend/src/third_party/typescript/typescript.py
