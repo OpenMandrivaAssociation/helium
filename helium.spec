@@ -463,6 +463,9 @@ Patch2005:	cef-8037-version-manager-old-chrome.patch
 # that macro into BUILDFLAG_INTERNAL_1 and libcef fails to compile.
 # The buildflag header already records use_dbus. Keep the dbus dependency.
 Patch2006:	cef-8127-no-use-dbus-define.patch
+# Chromium 159: loader failure callback, removed permission and content
+# settings, x11::GetAtom, and Feature::default_state.
+Patch2007:	cef-8127-chromium-159-api.patch
 # This CEF branch already contains the Chromium 155 libcef fixes that used
 # to be separate patches: incognito runtime-views context, ProductInfo
 # accessors, the nested patch refresh, mojom disable_variants removal,

@@ -1,0 +1,295 @@
+--- a/libcef/browser/net_service/proxy_url_loader_factory.h
++++ b/libcef/browser/net_service/proxy_url_loader_factory.h
+@@ -193,6 +193,10 @@
+       mojo::PendingReceiver<network::mojom::URLLoaderFactory> factory) override;
+ 
+   // network::mojom::TrustedURLLoaderHeaderClient:
++  // Informational. Failure still arrives through URLLoaderClient::OnComplete.
++  void OnLoaderFailedWithRemoteEndpoint(
++      int32_t request_id,
++      const net::IPEndPoint& remote_endpoint) override;
+   void OnLoaderCreated(
+       int32_t request_id,
+       mojo::PendingReceiver<network::mojom::TrustedHeaderClient> receiver)
+--- a/libcef/browser/net_service/proxy_url_loader_factory.cc
++++ b/libcef/browser/net_service/proxy_url_loader_factory.cc
+@@ -29,6 +29,7 @@
+ #include "extensions/common/constants.h"
+ #include "mojo/public/cpp/base/big_buffer.h"
+ #include "mojo/public/cpp/bindings/receiver.h"
++#include "net/base/ip_endpoint.h"
+ #include "net/http/http_status_code.h"
+ #include "net/url_request/redirect_util.h"
+ #include "net/url_request/url_request.h"
+@@ -1592,6 +1593,13 @@
+   proxy_receivers_.Add(this, std::move(factory));
+ }
+ 
++void ProxyURLLoaderFactory::OnLoaderFailedWithRemoteEndpoint(
++    int32_t request_id,
++    const net::IPEndPoint& remote_endpoint) {
++  // Informational notification only. CEF does not expose failed-request
++  // endpoints; failure handling proceeds through URLLoaderClient::OnComplete().
++}
++
+ void ProxyURLLoaderFactory::OnLoaderCreated(
+     int32_t request_id,
+     mojo::PendingReceiver<network::mojom::TrustedHeaderClient> receiver) {
+--- a/libcef/browser/permission_prompt.cc
++++ b/libcef/browser/permission_prompt.cc
+@@ -241,8 +241,6 @@
+       return CEF_PERMISSION_TYPE_SENSORS;
+     case permissions::RequestType::kStorageAccess:
+       return CEF_PERMISSION_TYPE_STORAGE_ACCESS;
+-    case permissions::RequestType::kTopLevelStorageAccess:
+-      return CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS;
+     case permissions::RequestType::kVrSession:
+       return CEF_PERMISSION_TYPE_VR_SESSION;
+     case permissions::RequestType::kWebAppInstallation:
+--- a/libcef/browser/setting_helper.cc
++++ b/libcef/browser/setting_helper.cc
+@@ -134,7 +134,6 @@
+     TO_CEF_TYPE(MEDIASTREAM_MIC);
+     TO_CEF_TYPE(MEDIASTREAM_CAMERA);
+     TO_CEF_TYPE(PROTOCOL_HANDLERS);
+-    TO_CEF_TYPE(DEPRECATED_PPAPI_BROKER);
+     TO_CEF_TYPE(AUTOMATIC_DOWNLOADS);
+     TO_CEF_TYPE(MIDI_SYSEX);
+     TO_CEF_TYPE(SSL_CERT_DECISIONS);
+@@ -156,7 +155,6 @@
+     TO_CEF_TYPE(SOUND);
+     TO_CEF_TYPE(CLIENT_HINTS);
+     TO_CEF_TYPE(SENSORS);
+-    TO_CEF_TYPE(DEPRECATED_ACCESSIBILITY_EVENTS);
+     TO_CEF_TYPE(PAYMENT_HANDLER);
+     TO_CEF_TYPE(USB_GUARD);
+     TO_CEF_TYPE(BACKGROUND_FETCH);
+@@ -192,7 +190,6 @@
+     TO_CEF_TYPE(JAVASCRIPT_JIT);
+     TO_CEF_TYPE(HTTP_ALLOWED);
+     TO_CEF_TYPE(FORMFILL_METADATA);
+-    TO_CEF_TYPE(DEPRECATED_FEDERATED_IDENTITY_ACTIVE_SESSION);
+     TO_CEF_TYPE(AUTO_DARK_WEB_CONTENT);
+     TO_CEF_TYPE(REQUEST_DESKTOP_SITE);
+     TO_CEF_TYPE(FEDERATED_IDENTITY_API);
+@@ -201,7 +198,6 @@
+     TO_CEF_TYPE(NOTIFICATION_PERMISSION_REVIEW);
+     TO_CEF_TYPE(FEDERATED_IDENTITY_IDENTITY_PROVIDER_SIGNIN_STATUS);
+     TO_CEF_TYPE(REVOKED_UNUSED_SITE_PERMISSIONS);
+-    TO_CEF_TYPE(TOP_LEVEL_STORAGE_ACCESS);
+     TO_CEF_TYPE(FEDERATED_IDENTITY_AUTO_REAUTHN_PERMISSION);
+     TO_CEF_TYPE(FEDERATED_IDENTITY_IDENTITY_PROVIDER_REGISTRATION);
+     TO_CEF_TYPE(ANTI_ABUSE);
+@@ -225,7 +221,6 @@
+     TO_CEF_TYPE(JAVASCRIPT_OPTIMIZER);
+     TO_CEF_TYPE(HAND_TRACKING);
+     TO_CEF_TYPE(WEB_APP_INSTALLATION);
+-    TO_CEF_TYPE_DEPRECATED(DIRECT_SOCKETS_PRIVATE_NETWORK_ACCESS);
+     TO_CEF_TYPE(LEGACY_COOKIE_SCOPE);
+     TO_CEF_TYPE(ARE_SUSPICIOUS_NOTIFICATIONS_ALLOWLISTED_BY_USER);
+     TO_CEF_TYPE(CONTROLLED_FRAME);
+@@ -244,6 +239,10 @@
+     TO_CEF_TYPE(SUB_APPS_WITHOUT_PROMPTS);
+     TO_CEF_TYPE(INLINE_CUE_MENU);
+     TO_CEF_TYPE(SUSPICIOUS_SITE_WARNING_DATA);
++    // Chromium 159 values with no CEF content-setting constant.
++    case ContentSettingsType::HELIUM_NOISE:
++    case ContentSettingsType::HELIUM_DRM:
++    case ContentSettingsType::WEBAUTHN_AMBIENT_SIGNIN_DATA:
+     case ContentSettingsType::DEFAULT:
+       break;
+   }
+@@ -272,7 +271,8 @@
+     FROM_CEF_TYPE(MEDIASTREAM_MIC);
+     FROM_CEF_TYPE(MEDIASTREAM_CAMERA);
+     FROM_CEF_TYPE(PROTOCOL_HANDLERS);
+-    FROM_CEF_TYPE(DEPRECATED_PPAPI_BROKER);
++    case CEF_CONTENT_SETTING_TYPE_DEPRECATED_PPAPI_BROKER:
++      break;
+     FROM_CEF_TYPE(AUTOMATIC_DOWNLOADS);
+     FROM_CEF_TYPE(MIDI_SYSEX);
+     FROM_CEF_TYPE(SSL_CERT_DECISIONS);
+@@ -294,7 +294,8 @@
+     FROM_CEF_TYPE(SOUND);
+     FROM_CEF_TYPE(CLIENT_HINTS);
+     FROM_CEF_TYPE(SENSORS);
+-    FROM_CEF_TYPE(DEPRECATED_ACCESSIBILITY_EVENTS);
++    case CEF_CONTENT_SETTING_TYPE_DEPRECATED_ACCESSIBILITY_EVENTS:
++      break;
+     FROM_CEF_TYPE(PAYMENT_HANDLER);
+     FROM_CEF_TYPE(USB_GUARD);
+     FROM_CEF_TYPE(BACKGROUND_FETCH);
+@@ -331,7 +332,8 @@
+     FROM_CEF_TYPE(JAVASCRIPT_JIT);
+     FROM_CEF_TYPE(HTTP_ALLOWED);
+     FROM_CEF_TYPE(FORMFILL_METADATA);
+-    FROM_CEF_TYPE(DEPRECATED_FEDERATED_IDENTITY_ACTIVE_SESSION);
++    case CEF_CONTENT_SETTING_TYPE_DEPRECATED_FEDERATED_IDENTITY_ACTIVE_SESSION:
++      break;
+     FROM_CEF_TYPE(AUTO_DARK_WEB_CONTENT);
+     FROM_CEF_TYPE(REQUEST_DESKTOP_SITE);
+     FROM_CEF_TYPE(FEDERATED_IDENTITY_API);
+@@ -342,7 +344,8 @@
+     FROM_CEF_TYPE_DEPRECATED(PRIVATE_NETWORK_CHOOSER_DATA);
+     FROM_CEF_TYPE(FEDERATED_IDENTITY_IDENTITY_PROVIDER_SIGNIN_STATUS);
+     FROM_CEF_TYPE(REVOKED_UNUSED_SITE_PERMISSIONS);
+-    FROM_CEF_TYPE(TOP_LEVEL_STORAGE_ACCESS);
++    case CEF_CONTENT_SETTING_TYPE_TOP_LEVEL_STORAGE_ACCESS:
++      break;
+     FROM_CEF_TYPE(FEDERATED_IDENTITY_AUTO_REAUTHN_PERMISSION);
+     FROM_CEF_TYPE(FEDERATED_IDENTITY_IDENTITY_PROVIDER_REGISTRATION);
+     FROM_CEF_TYPE(ANTI_ABUSE);
+--- a/libcef/browser/native/window_x11.cc
++++ b/libcef/browser/native/window_x11.cc
+@@ -33,6 +33,11 @@
+ const char kWMProtocols[] = "WM_PROTOCOLS";
+ const char kXdndProxy[] = "XdndProxy";
+ 
++// Chromium 159 removed the free function x11::GetAtom.
++x11::Atom GetAtom(const char* name) {
++  return x11::Connection::Get()->GetAtom(name);
++}
++
+ // Return true if |window| has any property with |property_name|.
+ // Deleted from ui/base/x/x11_util.h in https://crrev.com/62fc260067.
+ bool PropertyExists(x11::Connection* connection,
+@@ -58,9 +63,9 @@
+ 
+   // Minimized windows are not visible.
+   std::vector<x11::Atom> wm_states;
+-  if (connection->GetArrayProperty(window, x11::GetAtom("_NET_WM_STATE"),
++  if (connection->GetArrayProperty(window, GetAtom("_NET_WM_STATE"),
+                                    &wm_states)) {
+-    x11::Atom hidden_atom = x11::GetAtom("_NET_WM_STATE_HIDDEN");
++    x11::Atom hidden_atom = GetAtom("_NET_WM_STATE_HIDDEN");
+     if (std::ranges::contains(wm_states, hidden_atom)) {
+       return false;
+     }
+@@ -94,7 +99,7 @@
+ 
+     top_level_window = window;
+     if (!PropertyExists(connection, query_tree->parent,
+-                        x11::GetAtom(kNetWMPid)) ||
++                        GetAtom(kNetWMPid)) ||
+         query_tree->parent == query_tree->root) {
+       break;
+     }
+@@ -164,10 +169,10 @@
+   ui::X11EventSource::GetInstance()->AddPlatformEventDispatcher(this);
+ 
+   std::vector<x11::Atom> protocols = {
+-      x11::GetAtom(kWMDeleteWindow),
+-      x11::GetAtom(kNetWMPing),
++      GetAtom(kWMDeleteWindow),
++      GetAtom(kNetWMPing),
+   };
+-  connection_->SetArrayProperty(xwindow_, x11::GetAtom(kWMProtocols),
++  connection_->SetArrayProperty(xwindow_, GetAtom(kWMProtocols),
+                                 x11::Atom::ATOM, protocols);
+ 
+   // We need a WM_CLIENT_MACHINE value so we integrate with the desktop
+@@ -181,7 +186,7 @@
+   static_assert(sizeof(uint32_t) >= sizeof(pid_t),
+                 "pid_t should not be larger than uint32_t");
+   uint32_t pid = getpid();
+-  connection_->SetProperty(xwindow_, x11::GetAtom(kNetWMPid),
++  connection_->SetProperty(xwindow_, GetAtom(kNetWMPid),
+                            x11::Atom::CARDINAL, pid);
+ 
+   // Set the initial window name, if provided.
+@@ -206,8 +211,8 @@
+   }
+ 
+   ui::SendClientMessage(
+-      xwindow_, xwindow_, x11::GetAtom(kWMProtocols),
+-      {static_cast<uint32_t>(x11::GetAtom(kWMDeleteWindow)),
++      xwindow_, xwindow_, GetAtom(kWMProtocols),
++      {static_cast<uint32_t>(GetAtom(kWMDeleteWindow)),
+        static_cast<uint32_t>(x11::Time::CurrentTime), 0, 0, 0},
+       x11::EventMask::NoEvent);
+ 
+@@ -250,7 +255,7 @@
+       // DesktopWindowTreeHostLinux. The proxy property is referenced by
+       // DesktopDragDropClientAuraX11::FindWindowFor.
+       x11::Window window = x11::Window::None;
+-      auto dndproxy_atom = x11::GetAtom(kXdndProxy);
++      auto dndproxy_atom = GetAtom(kXdndProxy);
+       connection_->GetPropertyAs(toplevel_window, dndproxy_atom, &window);
+ 
+       if (window != child) {
+@@ -385,9 +390,9 @@
+   }
+ 
+   std::vector<x11::Atom> wm_states;
+-  if (connection_->GetArrayProperty(toplevel_window, x11::GetAtom(kNetWMState),
++  if (connection_->GetArrayProperty(toplevel_window, GetAtom(kNetWMState),
+                                     &wm_states)) {
+-    x11::Atom keep_above_atom = x11::GetAtom(kNetWMStateKeepAbove);
++    x11::Atom keep_above_atom = GetAtom(kNetWMStateKeepAbove);
+     if (std::ranges::contains(wm_states, keep_above_atom)) {
+       return true;
+     }
+@@ -419,9 +424,9 @@
+       }
+     }
+   } else if (auto* client = event.As<x11::ClientMessageEvent>()) {
+-    if (client->type == x11::GetAtom(kWMProtocols)) {
++    if (client->type == GetAtom(kWMProtocols)) {
+       x11::Atom protocol = static_cast<x11::Atom>(client->data.data32[0]);
+-      if (protocol == x11::GetAtom(kWMDeleteWindow)) {
++      if (protocol == GetAtom(kWMDeleteWindow)) {
+         // We have received a close message from the window manager.
+         if (!browser_ || browser_->TryCloseBrowser()) {
+           // Allow the close.
+@@ -436,7 +441,7 @@
+ 
+           delete this;
+         }
+-      } else if (protocol == x11::GetAtom(kNetWMPing)) {
++      } else if (protocol == GetAtom(kNetWMPing)) {
+         x11::ClientMessageEvent reply_event = *client;
+         reply_event.window = parent_xwindow_;
+         connection_->SendEvent(reply_event, reply_event.window,
+@@ -467,7 +472,7 @@
+       }
+     }
+   } else if (auto* property = event.As<x11::PropertyNotifyEvent>()) {
+-    const auto& wm_state_atom = x11::GetAtom(kNetWMState);
++    const auto& wm_state_atom = GetAtom(kNetWMState);
+     if (property->atom == wm_state_atom) {
+       // State change event like minimize/maximize.
+       if (browser_.get()) {
+--- a/libcef/browser/views/window_view.cc
++++ b/libcef/browser/views/window_view.cc
+@@ -697,7 +697,7 @@
+       // The presence of _NET_WM_STATE_MODAL in _NET_SUPPORTED indicates
+       // possible window manager support. However, some window managers still
+       // don't support this properly.
+-      x11::Atom modal_atom = x11::GetAtom("_NET_WM_STATE_MODAL");
++      x11::Atom modal_atom = connection->GetAtom("_NET_WM_STATE_MODAL");
+       if (connection->WmSupportsHint(modal_atom)) {
+         ui::SetWMSpecState(x11window, true, modal_atom, x11::Atom::None);
+       } else {
+@@ -709,9 +709,9 @@
+     // From GtkUiPlatformX11::SetGtkWidgetTransientFor:
+     connection->SetProperty(x11window, x11::Atom::WM_TRANSIENT_FOR,
+                             x11::Atom::WINDOW, parent);
+-    connection->SetProperty(x11window, x11::GetAtom("_NET_WM_WINDOW_TYPE"),
++    connection->SetProperty(x11window, connection->GetAtom("_NET_WM_WINDOW_TYPE"),
+                             x11::Atom::ATOM,
+-                            x11::GetAtom("_NET_WM_WINDOW_TYPE_DIALOG"));
++                            connection->GetAtom("_NET_WM_WINDOW_TYPE_DIALOG"));
+ 
+     ui::LinuxUiDelegate::GetInstance()->SetTransientWindowForParent(
+         parent, static_cast<gfx::AcceleratedWidget>(x11window));
+--- a/libcef/common/chrome/chrome_main_delegate_cef.cc
++++ b/libcef/common/chrome/chrome_main_delegate_cef.cc
+@@ -61,7 +61,7 @@
+   // May be enabled via the experiments platform in non-Official builds.
+   return true;
+ #else
+-  return feature.default_state == base::FEATURE_ENABLED_BY_DEFAULT;
++  return feature.GetDefaultState() == base::FEATURE_ENABLED_BY_DEFAULT;
+ #endif
+ }
+ 
