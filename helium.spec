@@ -466,6 +466,9 @@ Patch2006:	cef-8127-no-use-dbus-define.patch
 # Chromium 159: loader failure callback, removed permission and content
 # settings, x11::GetAtom, and Feature::default_state.
 Patch2007:	cef-8127-chromium-159-api.patch
+# Chromium 159 removed ui/views/view_constants_aura.h. Overlay widgets keep
+# a CEF host-view property and parent the native layer for WindowReorderer.
+Patch2008:	cef-8127-host-view-key.patch
 # This CEF branch already contains the Chromium 155 libcef fixes that used
 # to be separate patches: incognito runtime-views context, ProductInfo
 # accessors, the nested patch refresh, mojom disable_variants removal,
