@@ -93,17 +93,17 @@ Name:		helium
 # CEF subpackages set Version: %{chromium} below. On this rpm, the last
 # Version: tag becomes %{version} in scriptlets, so keep the Helium version
 # in a separate macro and use it everywhere the browser (not CEF) version is meant.
-%global helium_version 0.23.1
+%global helium_version 0.23.4
 Version:	%{helium_version}
 # https://chromiumdash.appspot.com/releases?platform=Linux
 # Tested with helium: `cat chromium_version.txt`
 # https://github.com/imputnet/helium/blob/main/chromium_version.txt
-# Helium 0.23.1 moves to Chromium 159.0.8154.58. The 8 December
-# 2026 stable batch has 273 security fixes. Helium asks before
-# installing Widevine, blurs the progress-bar glow, and simplifies
-# the rounded frame. uBlock Origin stays 1.77.4-4. Search engines
-# stay 202609082320 and onboarding stays 202610161403.
-%define chromium 159.0.8154.58
+# Helium 0.23.4 moves to Chromium 159.0.8154.112 (0.23.1 was
+# 159.0.8154.58). Same 159 line, so CEF stays on branch 8127.
+# uBlock Origin is 1.77.4-5. Search engines stay 202609082320.
+# Onboarding is 202612141911. deps.ini in the helium tarball is
+# the list to follow for those three.
+%define chromium 159.0.8154.112
 %if %{with cef}
 # To find the CEF commit matching the Chromium version, look up the
 # right branch at
@@ -123,7 +123,10 @@ Version:	%{helium_version}
 # 89004482e7003e635a6178275ac8c294c1512103 (2026-12-02).
 # CHROMIUM_BUILD_COMPATIBILITY.txt on that snapshot says
 # refs/tags/158.0.8127.108. The nested patches are retargeted for
-# Chromium 159. Do not point this archive at branch 8195 or master.
+# Chromium 159, including the 159.0.8154.112 tarball used by
+# Helium 0.23.4. Do not point this archive at branch 8195 or master.
+# If cef/tools/patch.sh starts rejecting, refresh
+# cef-8127-helium-patch-rebase.patch against that tarball.
 %define cef 89004482e7003e635a6178275ac8c294c1512103
 %define cefversion 8127
 # make_distrib expects out/Release_GN_<arch>; CEF is built in out/Release-CEF.
@@ -157,7 +160,7 @@ Release:	1
 Summary:	A fast, privacy friendly, web browser based on Ungoogled Chromium
 Group:		Networking/WWW
 License:	BSD, LGPL
-# Chromium source. 159.0.8154.58 shipped on the Linux channel, so
+# Chromium source. 159.0.8154.112 shipped on the Linux channel, so
 # the official lite tarball exists. The default is that tarball.
 # --without from_google selects the Gentoo archive.
 %bcond_without from_google
@@ -166,7 +169,12 @@ Source0:	https://commondatastorage.googleapis.com/chromium-browser-official/chro
 %else
 Source0:	https://github.com/chromium-linux-tarballs/chromium-tarballs/releases/download/%{chromium}/chromium-%{chromium}-linux.tar.xz
 %endif
+# chromium-wrapper execs chrome. helium-gpu picks a Vulkan backend when
+# that backend can create a WebGL context, and GL when it cannot. The
+# desktop file must not force Skia Graphite or ANGLE-on-Vulkan. A crash
+# on those paths makes Helium disable 3D for the rest of the session.
 Source1:	chromium-wrapper
+Source5:	helium-gpu
 Source2:	chromium-browser.desktop
 Source3:	master_preferences
 # https://bugs.freedesktop.org/show_bug.cgi?id=106490
@@ -183,11 +191,11 @@ Source100:	%{name}.rpmlintrc
 Source1000:	https://github.com/imputnet/helium/archive/refs/tags/%{helium_version}.tar.gz
 # See deps.ini inside the helium tarball (Source1000) and keep in sync
 Source1001:	https://github.com/imputnet/helium-nonfree-assets/releases/download/202609082320/nonfree-search-engines-data-202609082320.tar.gz
-Source1002:	https://github.com/imputnet/helium-onboarding/releases/download/202610161403/helium-onboarding-202610161403.tar.gz
-Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.4-4/uBlock0_1.77.4-4.chromium.zip
+Source1002:	https://github.com/imputnet/helium-onboarding/releases/download/202612141911/helium-onboarding-202612141911.tar.gz
+Source1003:	https://github.com/imputnet/uBlock/releases/download/1.77.4-5/uBlock0_1.77.4-5.chromium.zip
 # Profile named by chrome/build/linux.pgo.txt for Chromium %%{chromium}.
 # Official builds use it when chrome_pgo_phase=2. Builders have no network.
-Source1005:	https://storage.googleapis.com/chromium-optimization-profiles/pgo_profiles/chrome-linux-8154-1796147335-9541eb7b457613d83ea4aaefcec160a61b61fa69-06186ececb27a2430d9b32af44c714cec5b3ccd6.profdata
+Source1005:	https://storage.googleapis.com/chromium-optimization-profiles/pgo_profiles/chrome-linux-8154-1797443776-e37e7b4a006b9ca81ee8d0fbd3ab144f66754746-9198c7ac1c942f15c86cdf7a60f9068ced03e7db.profdata
 
 
 # ============================================================================
@@ -674,6 +682,9 @@ BuildRequires:	typescript >= 7.0.2-2
 BuildRequires:	jdk-current
 
 Recommends: (%{name}-qt6 = %{EVRD} if %{_lib}Qt6Gui)
+# helium-gpu imports websockets. The script lives next to chrome, so the
+# Python dependency generator does not see that import.
+Requires:	python3dist(websockets)
 
 %description
 Helium is a browser that combines a focus on privacy
@@ -779,7 +790,7 @@ members of the Chromium and WebDriver teams.
 # that it exists; it does not download during gn gen.
 _pgo_name=$(tr -d '[:space:]' < chrome/build/linux.pgo.txt)
 case "$_pgo_name" in
-chrome-linux-8154-1796147335-9541eb7b457613d83ea4aaefcec160a61b61fa69-06186ececb27a2430d9b32af44c714cec5b3ccd6.profdata)
+chrome-linux-8154-1797443776-e37e7b4a006b9ca81ee8d0fbd3ab144f66754746-9198c7ac1c942f15c86cdf7a60f9068ced03e7db.profdata)
 	;;
 *)
 	echo "FATAL: chrome/build/linux.pgo.txt names ${_pgo_name}" >&2
@@ -1220,7 +1231,7 @@ enable_perfetto_x64_cpu_opt=true
 # keep it off rather than fighting the new module flags.
 enable_precompiled_headers=false
 is_official_build=true
-# Helium 0.23.1 flags.gn does not set chrome_pgo_phase, sets use_siso,
+# Helium 0.23.4 flags.gn does not set chrome_pgo_phase, sets use_siso,
 # and sets symbol_level=1 with blink and v8 at 0. is_official_build would
 # select phase 2 on its own. Set it here so a later flags.gn cannot turn
 # it off. The profile is Source1005.
@@ -1579,6 +1590,7 @@ mkdir -p %{buildroot}%{_libdir}/%{name}/locales
 mkdir -p %{buildroot}%{_libdir}/%{name}/themes
 mkdir -p %{buildroot}%{_mandir}/man1
 install -m 755 %{SOURCE1} %{buildroot}%{_libdir}/%{name}/
+install -m 755 %{SOURCE5} %{buildroot}%{_libdir}/%{name}/helium-gpu
 # browser-dist/ was snapshotted after the pre-CEF-patch ninja; do not
 # install chrome from out/Release (patch.sh has since rewritten sources).
 install -m 755 browser-dist/chrome %{buildroot}%{_libdir}/%{name}/
@@ -1793,6 +1805,7 @@ chmod 755 %{buildroot}%{_bindir}/cefclient_qt
 %{_libdir}/%{name}/*.json
 %{_libdir}/%{name}/angledata
 %{_libdir}/%{name}/chromium-wrapper
+%{_libdir}/%{name}/helium-gpu
 %{_libdir}/%{name}/chrome
 %{_libdir}/%{name}/chrome-sandbox
 %{_libdir}/%{name}/chrome_crashpad_handler

@@ -2,9 +2,9 @@ sources:
   nonfree-search-engines-data.tar.gz: eaf8cdec164492bd86904966afc73c5a66fa4cc5
   test_fonts.tar.gz: 336e775eec536b2d785cc80eff6ac39051931286
   nonfree-search-engines-data-202609082320.tar.gz: e2889a1e34ab49aebeb3fb199f4ec197bad71f31
-  helium-onboarding-202610161403.tar.gz: f655a7e6d371b5855b8c8523962f111b58b2800d
+  helium-onboarding-202612141911.tar.gz: f3d67fe8e3b758cb8ed1cc1d3e90f8b0eff3246a
   cef-8127-8900448.tar.gz: 0ec6d8ff4a1bd990c4b50d2dcbd0dede693a1c32
-  uBlock0_1.77.4-4.chromium.zip: 2496d9c76eee80839adf47abb6da119f0315472c
-  chromium-159.0.8154.58-lite.tar.xz: 3313efb52dc6efcbec6812a09112d5cb9b5212da
-  0.23.1.tar.gz: ba562e80d6f60666b086ec0a34712205479d0e6e
-  chrome-linux-8154-1796147335-9541eb7b457613d83ea4aaefcec160a61b61fa69-06186ececb27a2430d9b32af44c714cec5b3ccd6.profdata: 9541eb7b457613d83ea4aaefcec160a61b61fa69
+  uBlock0_1.77.4-5.chromium.zip: 6fb121a6a13e43a538fa7fef09a093fcdaa7d682
+  chromium-159.0.8154.112-lite.tar.xz: 89d8a940c087498a848b0eff7d27863d156a8d6c
+  0.23.4.tar.gz: 2729d2f4f6cc0f4f8ee2791173411b1b6fae81e0
+  chrome-linux-8154-1797443776-e37e7b4a006b9ca81ee8d0fbd3ab144f66754746-9198c7ac1c942f15c86cdf7a60f9068ced03e7db.profdata: e37e7b4a006b9ca81ee8d0fbd3ab144f66754746

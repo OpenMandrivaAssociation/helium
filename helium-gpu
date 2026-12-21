@@ -1,0 +1,454 @@
+#!/usr/bin/python3
+"""Choose a Helium GPU backend that can still do 3D.
+
+Chromium is supposed to try Vulkan and then fall back to GL. Forcing Skia
+Graphite or ANGLE-on-Vulkan from the desktop file defeats that: the GPU
+process crashes, and after a few crashes Helium turns WebGL off for the
+rest of the session instead of using GL.
+
+This program tries the Vulkan backends once, in order, and remembers the
+first one that can create a WebGL context. Later starts reuse that result
+until Helium, the kernel, or the graphics driver changes. The plain GL
+tier is not probed; it is what we use when every Vulkan tier fails.
+
+The browser wrapper calls this with --print-args and then execs chrome.
+Stdout is the final argument list, NUL-delimited. Messages go to stderr.
+"""
+
+import asyncio
+import fcntl
+import glob
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+# Most Vulkan first. "gl" is the fallback and is not probed.
+TIERS = (
+    (
+        "graphite",
+        [
+            "--ignore-gpu-blocklist",
+            "--enable-skia-graphite",
+            "--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE,SkiaGraphite",
+            "--ozone-platform-hint=auto",
+        ],
+    ),
+    (
+        "angle-vulkan",
+        ["--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE"],
+    ),
+    (
+        "vulkan",
+        ["--enable-features=Vulkan"],
+    ),
+    ("gl", []),
+)
+
+GPU_SWITCHES = {
+    "--use-gl",
+    "--use-angle",
+    "--use-vulkan",
+    "--disable-gpu",
+    "--enable-skia-graphite",
+    "--disable-skia-graphite",
+    "--ignore-gpu-blocklist",
+    "--enable-gpu",
+    "--disable-webgl",
+    "--disable-webgl2",
+}
+FEATURE_MARKERS = (
+    "Vulkan",
+    "SkiaGraphite",
+    "DefaultANGLEVulkan",
+    "VulkanFromANGLE",
+)
+
+WEBGL_EXPR = r"""
+(() => {
+  const gl = document.createElement("canvas").getContext("webgl2")
+    || document.createElement("canvas").getContext("webgl");
+  if (!gl) return "NONE";
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  return dbg
+    ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)
+    : gl.getParameter(gl.RENDERER);
+})()
+"""
+
+
+def config_dir():
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "helium")
+
+
+def chrome_path():
+    env = os.environ.get("HELIUM_CHROME")
+    if env:
+        return env
+    return os.path.join(os.path.dirname(os.path.realpath(__file__)), "chrome")
+
+
+def user_chose_gpu(argv):
+    for arg in argv:
+        name = arg.split("=", 1)[0]
+        if name in GPU_SWITCHES or name == "--ozone-platform":
+            return True
+        if name in ("--enable-features", "--disable-features"):
+            if any(marker in arg for marker in FEATURE_MARKERS):
+                return True
+    return False
+
+
+def read_text(path):
+    try:
+        with open(path) as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def rpm_nevra(args):
+    try:
+        out = subprocess.check_output(
+            ["rpm", *args], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    if not out or out.startswith("package ") or "is not installed" in out or "not owned" in out:
+        return ""
+    return out
+
+
+def dri_identity():
+    # Prefer the 64-bit drivers. /usr/lib/dri sorts first and is a different
+    # package from the one a 64-bit Helium process actually loads.
+    libs = sorted(glob.glob("/usr/lib64/dri/*_dri.so"))
+    if not libs:
+        libs = sorted(glob.glob("/usr/lib/dri/*_dri.so"))
+    if not libs:
+        return "nodri"
+    return rpm_nevra(["-qf", "--qf", "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}", libs[0]]) or "unknown"
+
+
+def signature(chrome):
+    try:
+        st = os.stat(chrome)
+        chrome_id = f"{st.st_mtime_ns}:{st.st_size}"
+    except OSError:
+        chrome_id = "missing"
+    return "|".join(
+        (
+            "v2",
+            rpm_nevra(["-q", "--qf", "%{NAME}-%{VERSION}-%{RELEASE}.%{ARCH}", "helium"]) or "unpackaged",
+            chrome_id,
+            dri_identity(),
+            "nvidia:" + read_text("/sys/module/nvidia/version"),
+            "kernel:" + os.uname().release,
+            "session:" + os.environ.get("XDG_SESSION_TYPE", ""),
+        )
+    )
+
+
+def ozone_args(argv):
+    if any(arg.split("=", 1)[0] == "--ozone-platform" for arg in argv):
+        return []
+    if os.environ.get("WAYLAND_DISPLAY"):
+        return ["--ozone-platform=wayland"]
+    if os.environ.get("DISPLAY"):
+        return ["--ozone-platform=x11"]
+    return []
+
+
+def take_features(argv, switch):
+    prefix = f"--{switch}="
+    found = []
+    rest = []
+    for arg in argv:
+        if arg.startswith(prefix):
+            found.extend(part for part in arg[len(prefix):].split(",") if part)
+        else:
+            rest.append(arg)
+    return found, rest
+
+
+def dedupe(items):
+    seen = set()
+    out = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def compose(argv, tier_args):
+    """One --enable-features flag. Chromium keeps a single value for the switch."""
+    enable, argv = take_features(argv, "enable-features")
+    disable, argv = take_features(argv, "disable-features")
+    tier_enable, tier_args = take_features(tier_args, "enable-features")
+    tier_disable, tier_args = take_features(tier_args, "disable-features")
+    disable = dedupe(tier_disable + disable)
+    blocked = set(disable)
+    enable = [item for item in dedupe(tier_enable + enable) if item not in blocked]
+    prefix = ozone_args(argv + tier_args)
+    if enable:
+        prefix.append("--enable-features=" + ",".join(enable))
+    if disable:
+        prefix.append("--disable-features=" + ",".join(disable))
+    return prefix + tier_args + argv
+
+
+def forced_tier(name):
+    for tier_name, args in TIERS:
+        if tier_name == name:
+            return tier_name, list(args)
+    raise SystemExit(
+        "HELIUM_GPU must be auto, off, gl, vulkan, angle-vulkan, or graphite "
+        f"(got {name})"
+    )
+
+
+def load_cache(path, sig):
+    try:
+        with open(path) as handle:
+            data = json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return None
+    if data.get("signature") != sig:
+        return None
+    if data.get("tier") not in {name for name, _ in TIERS}:
+        return None
+    args = data.get("args")
+    if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+        return None
+    return data["tier"], args
+
+
+def store_cache(path, sig, tier, args, renderer):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    payload = {
+        "signature": sig,
+        "tier": tier,
+        "args": args,
+        "renderer": renderer,
+        "checked": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    }
+    tmp = path + ".tmp"
+    with open(tmp, "w") as handle:
+        json.dump(payload, handle, indent=2)
+        handle.write("\n")
+    os.replace(tmp, path)
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+async def webgl_renderer(port, deadline):
+    try:
+        import websockets
+    except ImportError:
+        print(
+            "Helium GPU probe: python3dist(websockets) is not installed; using GL.",
+            file=sys.stderr,
+        )
+        return "NONE"
+
+    url = f"http://127.0.0.1:{port}/json/list"
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=1) as response:
+                pages = json.load(response)
+        except (OSError, json.JSONDecodeError, urllib.error.URLError):
+            await asyncio.sleep(0.15)
+            continue
+        page = next(
+            (
+                item
+                for item in pages
+                if item.get("type") == "page" and item.get("webSocketDebuggerUrl")
+            ),
+            None,
+        )
+        if page is None:
+            await asyncio.sleep(0.15)
+            continue
+        try:
+            async with websockets.connect(
+                page["webSocketDebuggerUrl"], max_size=2_000_000, open_timeout=2
+            ) as ws:
+                await ws.send(
+                    json.dumps(
+                        {
+                            "id": 1,
+                            "method": "Runtime.evaluate",
+                            "params": {"expression": WEBGL_EXPR, "returnByValue": True},
+                        }
+                    )
+                )
+                while time.time() < deadline:
+                    raw = await asyncio.wait_for(ws.recv(), timeout=2)
+                    message = json.loads(raw)
+                    if message.get("id") != 1:
+                        continue
+                    value = message.get("result", {}).get("result", {}).get("value")
+                    if isinstance(value, str) and value and value != "NONE":
+                        return value
+                    break
+        except (OSError, asyncio.TimeoutError, json.JSONDecodeError):
+            pass
+        await asyncio.sleep(0.25)
+    return "NONE"
+
+
+def stop_process_group(proc):
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, 15)
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(timeout=4)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, 9)
+        except ProcessLookupError:
+            pass
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def probe_tier(chrome, tier_name, tier_args, log_path):
+    """Return the WebGL renderer, or 'NONE' if this tier cannot do 3D."""
+    profile = f"/tmp/helium-gpu-probe-{os.getpid()}-{tier_name}"
+    shutil.rmtree(profile, ignore_errors=True)
+    os.makedirs(profile, exist_ok=True)
+    port = free_port()
+    cmd = [
+        chrome,
+        f"--user-data-dir={profile}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-sync",
+        "--disable-extensions",
+        "--disable-component-update",
+        "--disable-default-apps",
+        f"--remote-debugging-port={port}",
+        "--remote-debugging-address=127.0.0.1",
+        "--window-size=160,80",
+        *ozone_args([]),
+        *tier_args,
+        "about:blank",
+    ]
+    env = os.environ.copy()
+    env["HELIUM_GPU_PROBE"] = "1"
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    with open(log_path, "a") as log:
+        log.write(f"\n== {time.strftime('%Y-%m-%dT%H:%M:%S%z')} {tier_name}\n")
+        proc = subprocess.Popen(
+            cmd,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env=env,
+        )
+        try:
+            renderer = asyncio.run(webgl_renderer(port, time.time() + 4.5))
+        finally:
+            stop_process_group(proc)
+            # The probe chrome is its own session. Sweep only that profile
+            # so a browser the user already has open is left alone.
+            subprocess.run(
+                ["pkill", "-KILL", "-f", f"--user-data-dir={profile}"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            shutil.rmtree(profile, ignore_errors=True)
+    return renderer
+
+
+def choose(chrome):
+    forced = os.environ.get("HELIUM_GPU", "auto")
+    if forced != "auto":
+        return forced_tier(forced)
+
+    cache_path = os.path.join(config_dir(), "gpu-backend.json")
+    sig = signature(chrome)
+    if os.environ.get("HELIUM_GPU_REPROBE") != "1":
+        cached = load_cache(cache_path, sig)
+        if cached:
+            return cached
+
+    print(
+        "Helium is checking which GPU backend can do 3D (once per driver or browser update)...",
+        file=sys.stderr,
+    )
+    log_path = os.path.join(config_dir(), "gpu-probe.log")
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    with open(log_path, "w") as handle:
+        handle.write(f"signature {sig}\n")
+    for tier_name, tier_args in TIERS:
+        if tier_name == "gl":
+            store_cache(cache_path, sig, tier_name, [], "GL fallback")
+            print(
+                "Helium GPU: GL. Vulkan backends could not create a WebGL context.",
+                file=sys.stderr,
+            )
+            return tier_name, []
+        renderer = probe_tier(chrome, tier_name, tier_args, log_path)
+        print(f"Helium GPU probe {tier_name}: {renderer}", file=sys.stderr)
+        if renderer != "NONE":
+            store_cache(cache_path, sig, tier_name, list(tier_args), renderer)
+            print(f"Helium GPU: {tier_name} ({renderer})", file=sys.stderr)
+            return tier_name, list(tier_args)
+    return "gl", []
+
+
+def decide(argv):
+    if os.environ.get("HELIUM_GPU") == "off" or user_chose_gpu(argv):
+        return list(argv)
+    _tier, tier_args = choose(chrome_path())
+    return compose(argv, tier_args)
+
+
+def emit(argv):
+    data = b"\0".join(item.encode() for item in argv)
+    if argv:
+        data += b"\0"
+    sys.stdout.buffer.write(data)
+
+
+def main():
+    argv = sys.argv[1:]
+    if argv[:1] == ["--print-args"]:
+        argv = argv[1:]
+    directory = config_dir()
+    os.makedirs(directory, exist_ok=True)
+    lock_path = os.path.join(directory, "gpu-backend.lock")
+    # Forced tiers and an explicit GPU switch do not need the lock. Take it
+    # for the auto path so two first-time launches do not probe at once.
+    if os.environ.get("HELIUM_GPU", "auto") == "auto" and not user_chose_gpu(argv):
+        with open(lock_path, "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                emit(decide(argv))
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+        return
+    emit(decide(argv))
+
+
+if __name__ == "__main__":
+    main()

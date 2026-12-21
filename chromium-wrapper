@@ -32,4 +32,22 @@ esac
 LD_LIBRARY_PATH="$PROGDIR:$PROGDIR/lib:$LD_LIBRARY_PATH"
 export LD_LIBRARY_PATH
 
+# helium-gpu prints the chrome argument list, NUL-delimited. It tries
+# Vulkan backends when they can create a WebGL context and uses GL when
+# they cannot. Do not put Skia Graphite or ANGLE-on-Vulkan in the desktop
+# file: a crash there makes Helium disable 3D for the session.
+# HELIUM_GPU=off skips the helper. HELIUM_GPU_PROBE=1 is the helper's own
+# chrome and must not enter it again. A GPU switch already on the command
+# line is passed through.
+if [[ "${HELIUM_GPU_PROBE:-}" != 1 && "${HELIUM_GPU:-auto}" != "off" && -x "$PROGDIR/helium-gpu" ]]; then
+        gpu_tmp="$(mktemp)"
+        if HELIUM_CHROME="$PROGDIR/chrome" "$PROGDIR/helium-gpu" --print-args $CHROMIUM_FLAGS "$@" >"$gpu_tmp"; then
+                if mapfile -d '' gpu_cmd <"$gpu_tmp"; then
+                        rm -f "$gpu_tmp"
+                        exec -a "$0" "$PROGDIR/chrome" "${gpu_cmd[@]}"
+                fi
+        fi
+        rm -f "$gpu_tmp"
+fi
+
 exec -a "$0" "$PROGDIR/chrome" $CHROMIUM_FLAGS "$@"
