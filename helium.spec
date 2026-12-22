@@ -437,6 +437,10 @@ Patch1068:	chromium-159-system-zstd-headers.patch
 # NULL-terminated const char* const*. gtk.sigs still had the GTK 3
 # out-parameter forms, so every file that includes gtk_compat.h failed.
 Patch1069:	chromium-159-gtk4-icon-theme-search-path.patch
+# use_system_libdrm deletes third_party/libdrm. Chromium 159's GPU service
+# still includes the bundled drm_fourcc.h from gl_utils.cc and
+# raster_decoder.cc, so the compile stops with the header missing.
+Patch1070:	chromium-159-system-libdrm-headers.patch
 # The AI assistance esbuild bundle imports generated .skill.js files.
 # bundle_bundle does not wait for generate_skills unless it is a direct dep.
 # Chromium 155 already depends on skills:generate_skills from the

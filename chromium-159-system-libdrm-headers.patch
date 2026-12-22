@@ -1,0 +1,25 @@
+# use_system_libdrm deletes third_party/libdrm. Chromium 159 still includes
+# the bundled drm_fourcc.h from the GPU service on desktop Linux. The ozone
+# files are already switched in chromium-107-system-libs.patch.
+--- a/gpu/command_buffer/service/gl_utils.cc
++++ b/gpu/command_buffer/service/gl_utils.cc
+@@ -32,7 +32,7 @@
+ #endif
+ 
+ #if BUILDFLAG(IS_LINUX)
+-#include "third_party/libdrm/src/include/drm/drm_fourcc.h"
++#include <drm/drm_fourcc.h>
+ #include "ui/gl/gl_display.h"
+ #include "ui/gl/gl_surface_egl.h"
+ #endif
+--- a/gpu/command_buffer/service/raster_decoder.cc
++++ b/gpu/command_buffer/service/raster_decoder.cc
+@@ -121,7 +121,7 @@
+ #endif                                    // BUILDFLAG(IS_CHROMEOS)
+ 
+ #if BUILDFLAG(IS_LINUX)
+-#include "third_party/libdrm/src/include/drm/drm_fourcc.h"
++#include <drm/drm_fourcc.h>
+ #endif
+ 
+ // Local versions of the SET_GL_ERROR macros
