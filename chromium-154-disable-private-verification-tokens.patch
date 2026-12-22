@@ -3,6 +3,8 @@
 # BUILD.gn. Drop those deps. Devtools still links the browser service, so
 # keep its fetcher/store deps and fail issuance closed. The feature is off
 # by default.
+# Helium registers browser_sync::PrivateSyncCoordinator immediately above
+# the token factory. Keep that call; rpm applies this patch with fuzz 0.
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
 @@ -1199,7 +1199,6 @@
@@ -237,10 +239,10 @@
      "//chrome/browser/reading_list",
 --- a/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
 +++ b/chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc
-@@ -1364,7 +1364,6 @@ void ChromeBrowserMainExtraPartsProfiles
-   PrivacyMetricsServiceFactory::GetInstance();
+@@ -1342,7 +1342,6 @@
    PrivacySandboxServiceFactory::GetInstance();
    PrivacySandboxSettingsFactory::GetInstance();
+   browser_sync::PrivateSyncCoordinator::GetFactory();
 -  PrivateVerificationTokensServiceFactory::GetInstance();
    private_ai::PrivateAiServiceFactory::GetInstance();
    ProfileNetworkContextServiceFactory::GetInstance();
