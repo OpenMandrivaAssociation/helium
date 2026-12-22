@@ -457,10 +457,10 @@ Patch1070:	chromium-159-system-libdrm-headers.patch
 # prefs::kSigninAllowed or registers prefs::kSigninAllowedOnNextStartup.
 # TriggerListAccounts returns without calling Gaia.
 # This file retargets the CEF 8127 nested patches onto Chromium 159.
-# It also contains the policy-connector USER_VISIBLE change, the
-# empty GCM Start() early return, and the BrowserView
-# AnimationDelegateViews initializer. Do not apply those again:
-# the context they used to match is already in this file.
+# It also contains the policy-connector USER_VISIBLE change and the
+# empty GCM Start() early return. Do not apply those again: the context
+# they used to match is already in this file. Its BrowserView constructor
+# hunk still expects AnimationDelegateViews; Patch2009 replaces that.
 Patch2000:	cef-8127-helium-patch-rebase.patch
 Patch2002:	cef-126-zlib-ng.patch
 # Qt cefclient sample + host libstdc++ wrapper (applied inside cef/).
@@ -481,6 +481,13 @@ Patch2007:	cef-8127-chromium-159-api.patch
 # Chromium 159 removed ui/views/view_constants_aura.h. Overlay widgets keep
 # a CEF host-view property and parent the native layer for WindowReorderer.
 Patch2008:	cef-8127-host-view-key.patch
+# Helium 0.23.4 dropped AnimationDelegateViews and the zen animation members
+# from BrowserView's constructor. Chromium 159 folded GTK theme notifications
+# into GetThemeChangedSignals() and rewrote modal HostChanged around one
+# widget observation. Patch2000 still has the old context, so patch.sh rejects
+# chrome_runtime_views, chrome_browser_dialogs_widget, and linux_gtk_theme_3610
+# after the browser links.
+Patch2009:	cef-8127-nested-hunks.patch
 # This CEF branch already contains the Chromium 155 libcef fixes that used
 # to be separate patches: incognito runtime-views context, ProductInfo
 # accessors, the nested patch refresh, mojom disable_variants removal,

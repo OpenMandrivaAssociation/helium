@@ -1,0 +1,112 @@
+# Helium 0.23.4 no longer initializes BrowserView with AnimationDelegateViews
+# or the zen animation members. Chromium 159 routes GTK theme changes through
+# GetThemeChangedSignals() and reparents a modal dialog from one observed
+# widget. These replace the three nested hunks Patch2000 still gets wrong.
+
+--- a/patch/patches/chrome_browser_dialogs_widget.patch
++++ b/patch/patches/chrome_browser_dialogs_widget.patch
+@@ -174,30 +174,30 @@
+ index f989d38c439dc3d4c38d1f15bcd2ad13bc2206b2..848baa849a6201274d09fdc9d672ce8ec0050f99 100644
+ --- components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
+ +++ components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
+-@@ -190,9 +190,20 @@ void NativeWebContentsModalDialogManagerViews::HostChanged(
+-   if (host_) {
+-     host_->AddObserver(this);
+- 
+--    for (views::Widget* widget : observed_widgets_) {
+--      views::Widget::ReparentNativeView(widget->GetNativeView(),
+--                                        host_->GetHostView());
+-+    // |host_view| will be nullptr with CEF windowless rendering.
+-+    if (auto host_view = host_->GetHostView()) {
+-+      for (views::Widget* widget : observed_widgets_) {
++@@ -194,10 +194,20 @@ void NativeWebContentsModalDialogManagerViews::HostChanged(
++   base::WeakPtr<NativeWebContentsModalDialogManagerViews> weak_this =
++       weak_factory_.GetWeakPtr();
++-  views::Widget::ReparentNativeView(
++-      widget_observation_.GetSource()->GetNativeView(),
++-      new_host->GetHostView());
+++  // |host_view| will be nullptr with CEF windowless rendering.
+++  if (auto host_view = new_host->GetHostView()) {
+++    auto widget_view = widget_observation_.GetSource()->GetNativeView();
+ +#if defined(USE_AURA)
+-+        auto widget_view = widget->GetNativeView();
+-+        // Don't reparent between different root windows. Doing so causes
+-+        // issues with layout of dialogs containing Chrome browsers.
+-+        if (host_view->GetRootWindow() == widget_view->GetRootWindow()) {
+-+          views::Widget::ReparentNativeView(widget_view, host_view);
+-+        }
+++    // Don't reparent between different root windows. Doing so causes
+++    // issues with layout of dialogs containing Chrome browsers.
+++    if (host_view->GetRootWindow() == widget_view->GetRootWindow()) {
+++      views::Widget::ReparentNativeView(widget_view, host_view);
+++    }
+ +#else
+-+        views::Widget::ReparentNativeView(widget->GetNativeView(), host_view);
+++    views::Widget::ReparentNativeView(widget_view, host_view);
+ +#endif
+-+      }
+-     }
+++  }
++   if (!weak_this || !host_observation_.IsObserving()) {
++     return;
++   }
+  
+-     OnPositionRequiresUpdate();
++   OnPositionRequiresUpdate();
+ diff --git components/web_modal/modal_dialog_host.h components/web_modal/modal_dialog_host.h
+ index a1410173b87559db21104cc5012f2a28ad760d3c..866e555f39427dc5eca20a072272157ed3d917eb 100644
+ --- components/web_modal/modal_dialog_host.h
+--- a/patch/patches/chrome_runtime_views.patch
++++ b/patch/patches/chrome_runtime_views.patch
+@@ -327,7 +327,7 @@
+  using base::UserMetricsAction;
+  using content::WebContents;
+  using input::NativeWebKeyboardEvent;
+-@@ -896,14 +901,24 @@ class BrowserView::PipExclusionObserverImpl
++@@ -1013,11 +1013,21 @@
+  ///////////////////////////////////////////////////////////////////////////////
+  // BrowserView, public:
+  
+@@ -335,15 +335,10 @@
+ +
+  BrowserView::BrowserView(BrowserWindowInterface* browser)
+      : views::ClientView(nullptr, nullptr),
+-       views::AnimationDelegateViews(this),
+        exclusive_access_context_(
+ -          std::make_unique<ExclusiveAccessContextImpl>(*this)),
+--      browser_(browser),
+--      zen_top_chrome_animation_(this),
+--      zen_side_chrome_animation_(this) {
+-+          std::make_unique<ExclusiveAccessContextImpl>(*this)),
+-+      zen_top_chrome_animation_(this),
+-+      zen_side_chrome_animation_(this) {
++-      browser_(browser) {
+++          std::make_unique<ExclusiveAccessContextImpl>(*this)) {
+ +  if (browser) {
+ +    InitBrowser(browser);
+ +  }
+--- a/patch/patches/linux_gtk_theme_3610.patch
++++ b/patch/patches/linux_gtk_theme_3610.patch
+@@ -10,18 +10,16 @@
+  #include "chrome/browser/themes/theme_properties.h"  // nogncheck
+  #include "third_party/skia/include/core/SkBitmap.h"
+  #include "third_party/skia/include/core/SkColor.h"
+-@@ -272,10 +273,15 @@ bool GtkUi::Initialize() {
+-   };
+- 
++@@ -285,8 +285,13 @@ bool GtkUi::Initialize() {
+    GtkSettings* settings = gtk_settings_get_default();
+ +  // Disable GTK theme change notifications because they are extremely slow.
+ +  // Light/dark theme changes will still be detected via DarkModeManagerLinux.
+ +  // See https://issues.ch40m1um.qjz9zk/issues/40280130#comment7
+ +#if !BUILDFLAG(ENABLE_CEF)
+-   connect(settings, "notify::gtk-theme-name", &GtkUi::OnThemeChanged);
++   for (const auto& signal : GetThemeChangedSignals(settings)) {
++     connect(settings, signal.c_str(), &GtkUi::OnThemeChanged);
++   }
+    connect(settings, "notify::gtk-icon-theme-name", &GtkUi::OnThemeChanged);
+-   connect(settings, "notify::gtk-application-prefer-dark-theme",
+-           &GtkUi::OnThemeChanged);
+ +#endif
+    connect(settings, "notify::gtk-cursor-theme-name",
+            &GtkUi::OnCursorThemeNameChanged);
